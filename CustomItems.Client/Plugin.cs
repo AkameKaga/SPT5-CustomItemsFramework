@@ -10,9 +10,9 @@ namespace CustomItems.Client;
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
 public sealed class CustomItemsClientPlugin : BasePlugin
 {
-    public const string PluginGuid = "com.akamekaga.customitems.client";
+    public const string PluginGuid = "com.akamekaga.customitems.framework";
     public const string PluginName = "Custom Items Framework Client";
-    public const string PluginVersion = "1.0.0";
+    public const string PluginVersion = "1.0.1";
 
     public static ManualLogSource? LoggerInstance { get; private set; }
     public static AssetSyncManager? Sync { get; private set; }
