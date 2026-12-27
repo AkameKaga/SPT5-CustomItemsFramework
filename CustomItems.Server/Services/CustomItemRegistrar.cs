@@ -1,0 +1,424 @@
+using System.Reflection;
+using CustomItems.Shared.Models;
+using CustomItems.Shared.Validation;
+using SPTarkov.Common.Models.Logging;
+using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.DI;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
+using SPTarkov.Server.Core.Models.Enums;
+using SPTarkov.Server.Core.Models.Spt.Mod;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Models.Spt.Tables.Globals;
+using SPTarkov.Server.Core.Models.Utils;
+using SPTarkov.Server.Core.Services.Modding.Custom;
+
+namespace CustomItems.Server.Services;
+
+// Stage 1: MUST run as Singleton at OnLoadOrder.Preload (before profiles load) so CustomItemService.CreateItemFromClone succeeds!
+[Injectable(InjectionType.Singleton, TypePriority = OnLoadOrder.Preload)]
+public sealed class CustomItemRegistrar : IOnLoad
+{
+    private readonly ISptLogger<CustomItemRegistrar> _logger;
+    private readonly ItemRepository _repo;
+    private readonly CustomItemService _customItemService;
+    private readonly TemplateTable _templateTable;
+    private readonly GlobalTable _globalTable;
+    private readonly LocaleTable _localeTable;
+
+    public HashSet<string> ActiveRegisteredIds { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<CustomItemDefinition> RegisteredDefinitions { get; } = new();
+    public List<string> StartupWarnings { get; } = new();
+
+    public CustomItemRegistrar(
+        ISptLogger<CustomItemRegistrar> logger,
+        ItemRepository repo,
+        CustomItemService customItemService,
+        TemplateTable templateTable,
+        GlobalTable globalTable,
+        LocaleTable localeTable)
+    {
+        _logger = logger;
+        _repo = repo;
+        _customItemService = customItemService;
+        _templateTable = templateTable;
+        _globalTable = globalTable;
+        _localeTable = localeTable;
+    }
+
+    public Task OnLoadAsync(CancellationToken cancellationToken = default)
+    {
+        var items = _repo.LoadAllItems();
+        if (items.Count == 0)
+        {
+            _logger.Info("[CustomItems] 未检测到任何物品配置。请打开 Web 管理界面 https://localhost:6969/custom-items/ 创建独立物品。");
+            return Task.CompletedTask;
+        }
+
+        int registered = 0;
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var def in items)
+        {
+            if (!def.Enabled) continue;
+
+            var issues = ItemValidator.Validate(def, _repo.AssetExists, seenIds);
+            foreach (var issue in issues)
+            {
+                var msg = $"[{def.Id}/{def.InternalName}] {issue.Severity} ({issue.Field}): {issue.Message}";
+                if (issue.Severity == "Error")
+                {
+                    _logger.Error($"[CustomItems] {msg}");
+                    StartupWarnings.Add(msg);
+                }
+                else
+                {
+                    _logger.Warning($"[CustomItems] {msg}");
+                    StartupWarnings.Add(msg);
+                }
+            }
+
+            if (issues.Any(i => i.Severity == "Error"))
+                continue;
+
+            var newMongoId = new MongoId(def.Id);
+            if (_templateTable.Items.ContainsKey(newMongoId))
+            {
+                var msg = $"物品 ID {def.Id} 与原版或其他 Mod 物品冲突，已跳过注册。";
+                _logger.Error($"[CustomItems] {msg}");
+                StartupWarnings.Add(msg);
+                continue;
+            }
+
+            var cloneMongoId = new MongoId(def.CloneFromTpl);
+            if (!_templateTable.Items.TryGetValue(cloneMongoId, out var cloneTpl))
+            {
+                var msg = $"物品 {def.Id} 的克隆源 {def.CloneFromTpl} 不存在于数据库，已跳过。";
+                _logger.Error($"[CustomItems] {msg}");
+                StartupWarnings.Add(msg);
+                continue;
+            }
+
+            try
+            {
+                RegisterItem(def, cloneTpl);
+                seenIds.Add(def.Id);
+                ActiveRegisteredIds.Add(def.Id);
+                RegisteredDefinitions.Add(def);
+                registered++;
+            }
+            catch (Exception ex)
+            {
+                var msg = $"注册物品 {def.Id} ({def.InternalName}) 失败: {ex.Message}";
+                _logger.Error($"[CustomItems] {msg}");
+                StartupWarnings.Add(msg);
+            }
+        }
+
+        _logger.Success($"[CustomItems] Custom Items Framework 已加载：成功注册 {registered}/{items.Count} 个独立物品。管理界面：https://localhost:6969/custom-items/");
+        return Task.CompletedTask;
+    }
+
+    private void RegisterItem(CustomItemDefinition def, TemplateItem cloneTpl)
+    {
+        var parentId = !string.IsNullOrWhiteSpace(def.ParentId) && ItemValidator.IsValidMongoId(def.ParentId)
+            ? new MongoId(def.ParentId)
+            : cloneTpl.Parent;
+
+        var handbookParent = !string.IsNullOrWhiteSpace(def.HandbookParentId)
+            ? def.HandbookParentId
+            : FindHandbookParent(def.CloneFromTpl);
+
+        // Register custom stimulator buff group if configured
+        string? stimBuffGroup = def.Effects.StimulatorBuffGroup;
+        if (def.Effects.CustomBuffs is { Count: > 0 })
+        {
+            var groupKey = string.IsNullOrWhiteSpace(stimBuffGroup)
+                ? $"CustomBuffs_{def.Id}"
+                : stimBuffGroup;
+            RegisterCustomBuffGroup(groupKey, def.Effects.CustomBuffs);
+            stimBuffGroup = groupKey;
+        }
+
+        // Resolve animation reference UsePrefab / Prefab
+        Prefab? resolvedUsePrefab = null;
+        Prefab? resolvedPrefab = null;
+
+        if (!string.IsNullOrWhiteSpace(def.Models.NativeUsePrefabBundlePath))
+        {
+            resolvedUsePrefab = new Prefab { Path = def.Models.NativeUsePrefabBundlePath, Rcid = "" };
+        }
+        else if (!string.IsNullOrWhiteSpace(def.Models.AnimationReferenceTpl) &&
+                 ItemValidator.IsValidMongoId(def.Models.AnimationReferenceTpl) &&
+                 _templateTable.Items.TryGetValue(new MongoId(def.Models.AnimationReferenceTpl), out var animRefTpl) &&
+                 animRefTpl.Properties?.UsePrefab != null)
+        {
+            resolvedUsePrefab = new Prefab
+            {
+                Path = animRefTpl.Properties.UsePrefab.Path,
+                Rcid = animRefTpl.Properties.UsePrefab.Rcid
+            };
+        }
+
+        if (!string.IsNullOrWhiteSpace(def.Models.NativePrefabBundlePath))
+        {
+            resolvedPrefab = new Prefab { Path = def.Models.NativePrefabBundlePath, Rcid = "" };
+        }
+
+        // Build OverrideProperties
+        var overrides = new TemplateItemProperties
+        {
+            Weight = def.Properties.Weight,
+            Width = def.Properties.Width,
+            Height = def.Properties.Height,
+            StackMaxSize = def.Properties.StackMaxSize,
+            BackgroundColor = string.IsNullOrWhiteSpace(def.BackgroundColor) ? cloneTpl.Properties?.BackgroundColor : def.BackgroundColor,
+            CanSellOnRagfair = def.Acquisition.CanSellOnRagfair,
+            CanRequireOnRagfair = def.Acquisition.CanRequireOnRagfair
+        };
+
+        if (def.Properties.MedUseTime.HasValue) overrides.MedUseTime = def.Properties.MedUseTime.Value;
+        if (def.Properties.FoodUseTime.HasValue) overrides.FoodUseTime = def.Properties.FoodUseTime.Value;
+        if (def.Properties.MaxHpResource.HasValue) overrides.MaxHpResource = (int)Math.Round(def.Properties.MaxHpResource.Value);
+        if (def.Properties.HpResourceRate.HasValue) overrides.HpResourceRate = (int)Math.Round(def.Properties.HpResourceRate.Value);
+        if (def.Properties.MaxResource.HasValue) overrides.MaxResource = (int)Math.Round(def.Properties.MaxResource.Value);
+        if (def.Properties.MaxDurability.HasValue)
+        {
+            overrides.MaxDurability = (int)Math.Round(def.Properties.MaxDurability.Value);
+            overrides.Durability = (int)Math.Round(def.Properties.MaxDurability.Value);
+        }
+        if (!string.IsNullOrWhiteSpace(def.Properties.ItemSound))
+            overrides.ItemSound = def.Properties.ItemSound;
+
+        // Weapon mod / magazine properties
+        if (def.Properties.Ergonomics.HasValue) overrides.Ergonomics = def.Properties.Ergonomics.Value;
+        if (def.Properties.Recoil.HasValue) overrides.Recoil = def.Properties.Recoil.Value;
+        if (def.Properties.Accuracy.HasValue) overrides.Accuracy = def.Properties.Accuracy.Value;
+        if (def.Properties.Velocity.HasValue) overrides.Velocity = def.Properties.Velocity.Value;
+        if (def.Properties.Loudness.HasValue) overrides.Loudness = def.Properties.Loudness.Value;
+        if (def.Properties.LoadUnloadModifier.HasValue) overrides.LoadUnloadModifier = def.Properties.LoadUnloadModifier.Value;
+        if (def.Properties.CheckTimeModifier.HasValue) overrides.CheckTimeModifier = def.Properties.CheckTimeModifier.Value;
+
+        // Ammo properties
+        if (def.Properties.AmmoDamage.HasValue) overrides.Damage = def.Properties.AmmoDamage.Value;
+        if (def.Properties.PenetrationPower.HasValue) overrides.PenetrationPower = def.Properties.PenetrationPower.Value;
+        if (def.Properties.ArmorDamage.HasValue) overrides.ArmorDamage = def.Properties.ArmorDamage.Value;
+        if (def.Properties.InitialSpeed.HasValue) overrides.InitialSpeed = def.Properties.InitialSpeed.Value;
+        if (def.Properties.AmmoRecoil.HasValue) overrides.AmmoRec = def.Properties.AmmoRecoil.Value;
+        if (def.Properties.AmmoAccuracy.HasValue) overrides.AmmoAccr = def.Properties.AmmoAccuracy.Value;
+        if (def.Properties.LightBleedingDelta.HasValue) overrides.LightBleedingDelta = def.Properties.LightBleedingDelta.Value;
+        if (def.Properties.HeavyBleedingDelta.HasValue) overrides.HeavyBleedingDelta = def.Properties.HeavyBleedingDelta.Value;
+
+        if (resolvedPrefab != null) overrides.Prefab = resolvedPrefab;
+        if (resolvedUsePrefab != null) overrides.UsePrefab = resolvedUsePrefab;
+
+        if (!string.IsNullOrWhiteSpace(stimBuffGroup))
+            overrides.StimulatorBuffs = stimBuffGroup;
+
+        // Build locales for all languages in LocaleTable
+        var locales = BuildLocaleMap(def);
+
+        var cloneDetails = new NewItemFromCloneDetails
+        {
+            ItemTplToClone = new MongoId(def.CloneFromTpl),
+            NewId = new MongoId(def.Id),
+            ParentId = parentId,
+            NewItemName = string.IsNullOrWhiteSpace(def.InternalName) ? $"custom_item_{def.Id}" : def.InternalName,
+            OverrideProperties = overrides,
+            HandbookParentId = handbookParent,
+            HandbookPriceRoubles = def.Properties.HandbookPrice,
+            FleaPriceRoubles = def.Properties.FleaPrice,
+            AddToHandbook = true,
+            AddToFleaPriceDb = true,
+            Locales = locales
+        };
+
+        var result = _customItemService.CreateItemFromClone(cloneDetails, Assembly.GetExecutingAssembly());
+        if (result == null || !result.Success)
+        {
+            throw new InvalidOperationException($"CustomItemService.CreateItemFromClone 失败: {string.Join("; ", result?.Errors ?? new List<string>())}");
+        }
+
+        // Apply EffectsHealth / EffectsDamage & magazine capacity directly on the newly created independent TemplateItem
+        if (_templateTable.Items.TryGetValue(new MongoId(def.Id), out var createdTpl) && createdTpl.Properties != null)
+        {
+            if (def.Effects.OverrideEffects)
+                ApplyEffectsOverrides(createdTpl.Properties, def.Effects);
+
+            if (def.Properties.MagazineCapacity.HasValue && def.Properties.MagazineCapacity.Value > 0 && createdTpl.Properties.Cartridges != null)
+            {
+                var firstCart = createdTpl.Properties.Cartridges.FirstOrDefault();
+                if (firstCart != null)
+                    firstCart.MaxCount = def.Properties.MagazineCapacity.Value;
+            }
+
+            ApplyContainerOverrides(createdTpl.Properties, def.Properties);
+        }
+    }
+
+    private static void ApplyContainerOverrides(TemplateItemProperties props, ItemPropertiesConfig cfg)
+    {
+        if (props.Grids == null) return;
+        var grids = props.Grids.ToList();
+        if (grids.Count == 0) return;
+
+        bool hasSizeOverride = (cfg.ContainerCellsH.HasValue && cfg.ContainerCellsH.Value > 0) ||
+                               (cfg.ContainerCellsV.HasValue && cfg.ContainerCellsV.Value > 0);
+        string mode = string.IsNullOrWhiteSpace(cfg.ContainerFilterMode) ? "Inherit" : cfg.ContainerFilterMode;
+
+        if (!hasSizeOverride && !cfg.ContainerMergeSingleGrid && !cfg.ContainerAllowNesting &&
+            mode.Equals("Inherit", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (cfg.ContainerMergeSingleGrid && grids.Count > 1)
+        {
+            grids = new List<Grid> { grids[0] };
+            props.Grids = grids;
+        }
+
+        if (grids[0].Properties != null)
+        {
+            if (cfg.ContainerCellsH.HasValue && cfg.ContainerCellsH.Value > 0)
+                grids[0].Properties.CellsH = cfg.ContainerCellsH.Value;
+            if (cfg.ContainerCellsV.HasValue && cfg.ContainerCellsV.Value > 0)
+                grids[0].Properties.CellsV = cfg.ContainerCellsV.Value;
+        }
+
+        foreach (var grid in grids)
+        {
+            if (grid.Properties == null) continue;
+
+            if (mode.Equals("Unrestricted", StringComparison.OrdinalIgnoreCase))
+            {
+                grid.Properties.Filters = new List<GridFilter>
+                {
+                    new()
+                    {
+                        Filter = new HashSet<MongoId>(),
+                        ExcludedFilter = new HashSet<MongoId>()
+                    }
+                };
+            }
+            else if (mode.Equals("Custom", StringComparison.OrdinalIgnoreCase))
+            {
+                var allowed = new HashSet<MongoId>();
+                foreach (var pid in cfg.ContainerAllowedParents ?? new List<string>())
+                {
+                    if (ItemValidator.IsValidMongoId(pid))
+                        allowed.Add(new MongoId(pid));
+                }
+
+                var excluded = new HashSet<MongoId>();
+                if (!cfg.ContainerAllowNesting && grid.Properties.Filters != null)
+                {
+                    foreach (var f in grid.Properties.Filters)
+                    {
+                        if (f.ExcludedFilter == null) continue;
+                        foreach (var ex in f.ExcludedFilter) excluded.Add(ex);
+                    }
+                }
+
+                grid.Properties.Filters = new List<GridFilter>
+                {
+                    new()
+                    {
+                        Filter = allowed,
+                        ExcludedFilter = excluded
+                    }
+                };
+            }
+            else if (cfg.ContainerAllowNesting && grid.Properties.Filters != null)
+            {
+                foreach (var f in grid.Properties.Filters)
+                    f.ExcludedFilter = new HashSet<MongoId>();
+            }
+        }
+    }
+
+    private void RegisterCustomBuffGroup(string groupKey, List<CustomStimBuffEntry> entries)
+    {
+        var buffsDict = _globalTable.Configuration?.Health?.Effects?.Stimulator?.Buffs;
+        if (buffsDict == null) return;
+
+        var list = entries.Select(e => new StimulatorBuff
+        {
+            BuffType = e.BuffType,
+            Value = e.Value,
+            Delay = e.Delay,
+            Duration = e.Duration,
+            Chance = e.Chance,
+            AbsoluteValue = e.AbsoluteValue,
+            SkillName = e.SkillName ?? string.Empty
+        }).ToList();
+
+        buffsDict[groupKey] = list;
+    }
+
+    private static void ApplyEffectsOverrides(TemplateItemProperties props, ItemEffectsConfig effects)
+    {
+        var healthMap = new Dictionary<HealthFactor, EffectsHealthProperties>();
+        if (effects.EnergyDelta.HasValue && Math.Abs(effects.EnergyDelta.Value) > 0.0001)
+            healthMap[HealthFactor.Energy] = new EffectsHealthProperties { Value = effects.EnergyDelta.Value };
+        if (effects.HydrationDelta.HasValue && Math.Abs(effects.HydrationDelta.Value) > 0.0001)
+            healthMap[HealthFactor.Hydration] = new EffectsHealthProperties { Value = effects.HydrationDelta.Value };
+        props.EffectsHealth = healthMap;
+
+        var damageMap = new Dictionary<DamageEffectType, EffectsDamageProperties>();
+        foreach (var (key, entry) in effects.DamageEffects)
+        {
+            if (!entry.Enabled) continue;
+            if (!Enum.TryParse<DamageEffectType>(key, ignoreCase: true, out var dmgType)) continue;
+            damageMap[dmgType] = new EffectsDamageProperties
+            {
+                Delay = entry.Delay,
+                Duration = entry.Duration,
+                FadeOut = entry.FadeOut,
+                Cost = entry.Cost,
+                HealthPenaltyMin = entry.HealthPenaltyMin,
+                HealthPenaltyMax = entry.HealthPenaltyMax
+            };
+        }
+        props.EffectsDamage = damageMap;
+    }
+
+    private string FindHandbookParent(string cloneTpl)
+    {
+        var items = _templateTable.Handbook?.Items;
+        if (items != null)
+        {
+            var match = items.FirstOrDefault(h => h.Id.ToString().Equals(cloneTpl, StringComparison.OrdinalIgnoreCase));
+            if (match != null && !string.IsNullOrWhiteSpace(match.ParentId))
+                return match.ParentId;
+        }
+        return "5b47574386f77428ca22b338"; // Medical supplies default
+    }
+
+    private Dictionary<string, LocaleDetails> BuildLocaleMap(CustomItemDefinition def)
+    {
+        var fallback = def.Locales.TryGetValue("ch", out var ch) && !string.IsNullOrWhiteSpace(ch.Name)
+            ? ch
+            : def.Locales.Values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v.Name)) ?? new ItemLocaleText { Name = def.InternalName, ShortName = def.InternalName };
+
+        var enFallback = def.Locales.TryGetValue("en", out var en) && !string.IsNullOrWhiteSpace(en.Name) ? en : fallback;
+
+        var map = new Dictionary<string, LocaleDetails>();
+        foreach (var lang in _localeTable.Global.Keys)
+        {
+            var src = def.Locales.TryGetValue(lang, out var exact) && !string.IsNullOrWhiteSpace(exact.Name)
+                ? exact
+                : (lang.Equals("ch", StringComparison.OrdinalIgnoreCase) ? fallback : enFallback);
+
+            map[lang] = new LocaleDetails
+            {
+                Name = src.Name,
+                ShortName = string.IsNullOrWhiteSpace(src.ShortName) ? src.Name : src.ShortName,
+                Description = src.Description ?? string.Empty
+            };
+        }
+
+        return map;
+    }
+}

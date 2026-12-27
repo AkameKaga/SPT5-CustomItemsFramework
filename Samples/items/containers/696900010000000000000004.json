@@ -1,0 +1,85 @@
+{
+    "SchemaVersion":  1,
+    "Enabled":  true,
+    "Id":  "696900010000000000000004",
+    "InternalName":  "cif_tactical_custom_case",
+    "CloneFromTpl":  "59fb042886f7746c5005a7b2",
+    "ParentId":  "",
+    "Category":  "containers",
+    "HandbookParentId":  "5b5f6fa186f77409407a7eb7",
+    "BackgroundColor":  "green",
+    "Locales":  {
+                    "ch":  {
+                               "Name":  "特勤战术收纳箱（示例）",
+                               "ShortName":  "特勤箱",
+                               "Description":  "由 Custom Items Framework 创建的独立容器示例：克隆自原版物品箱，外部占 3×3 格，内部自定义扩容为 10×10 格，无限制可存放任意物品且支持套娃。"
+                           },
+                    "en":  {
+                               "Name":  "Tactical Custom Case (Sample)",
+                               "ShortName":  "TacCase",
+                               "Description":  "Independent container sample created with Custom Items Framework: cloned from the vanilla Item Case with a 3x3 exterior, custom 10x10 interior grid, unrestricted filter, and nesting enabled."
+                           }
+                },
+    "CustomIconPath":  "",
+    "Properties":  {
+                       "Weight":  2.5,
+                       "Width":  3,
+                       "Height":  3,
+                       "StackMaxSize":  1,
+                       "HandbookPrice":  150000,
+                       "FleaPrice":  180000,
+                       "ItemSound":  "container_plastic",
+                       "ContainerCellsH":  10,
+                       "ContainerCellsV":  10,
+                       "ContainerMergeSingleGrid":  true,
+                       "ContainerFilterMode":  "Unrestricted",
+                       "ContainerAllowedParents":  [
+
+                                                   ],
+                       "ContainerAllowNesting":  true
+                   },
+    "Effects":  {
+                    "OverrideEffects":  false,
+                    "DamageEffects":  {
+
+                                      },
+                    "StimulatorBuffGroup":  "",
+                    "CustomBuffs":  [
+
+                                    ]
+                },
+    "Models":  {
+                   "AnimationReferenceTpl":  ""
+               },
+    "Audio":  {
+                  "Mode":  "Vanilla",
+                  "MuteVanillaUseSound":  false,
+                  "Clips":  [
+
+                            ]
+              },
+    "Acquisition":  {
+                        "CanSellOnRagfair":  true,
+                        "CanRequireOnRagfair":  false,
+                        "TraderOffers":  [
+                                             {
+                                                 "Enabled":  true,
+                                                 "TraderId":  "696900000000000000000001",
+                                                 "LoyaltyLevel":  1,
+                                                 "Price":  150000,
+                                                 "CurrencyTpl":  "5449016a4bdc2d6f028b456f",
+                                                 "StockCount":  10,
+                                                 "UnlimitedCount":  false,
+                                                 "BuyRestrictionMax":  0,
+                                                 "UnlockQuestId":  ""
+                                             }
+                                         ],
+                        "LootSpawn":  {
+                                          "Enabled":  false,
+                                          "RelativeProbability":  1,
+                                          "Maps":  [
+
+                                                   ]
+                                      }
+                    }
+}

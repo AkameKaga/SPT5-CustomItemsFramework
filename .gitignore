@@ -1,0 +1,24 @@
+# Build results
+bin/
+obj/
+Publish/
+Release/
+*.dll
+*.exe
+*.pdb
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+*.user
+*.suo
+*.sln.docstates
+
+# Runtime / user data
+backups/
+logs/
+cache/
+*.user_backup
+spt_database_user_backup/
+Thumbs.db
+.DS_Store

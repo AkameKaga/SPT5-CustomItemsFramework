@@ -1,0 +1,200 @@
+{
+    "SchemaVersion":  1,
+    "Enabled":  true,
+    "Id":  "5c10c8fd86f1143d7d706df3",
+    "InternalName":  "cif_beast_redtea_injector",
+    "CloneFromTpl":  "5c10c8fd86f7743d7d706df3",
+    "ParentId":  "",
+    "Category":  "injectors",
+    "HandbookParentId":  "5b47574386f77428ca22b339",
+    "BackgroundColor":  "yellow",
+    "Locales":  {
+                    "ch":  {
+                               "Name":  "野兽针剂",
+                               "ShortName":  "野兽针剂",
+                               "Description":  "“紅茶だけでいいか？（只有红茶可以吗？）”来自野兽前辈的红茶特调，你是一个一个三分钟真男人啊啊啊啊啊啊啊啊啊啊啊！"
+                           },
+                    "en":  {
+                               "Name":  "野兽针剂",
+                               "ShortName":  "野兽针剂",
+                               "Description":  "“紅茶だけでいいか？（只有红茶可以吗？）”来自野兽前辈的红茶特调，你是一个一个三分钟真男人啊啊啊啊啊啊啊啊啊啊啊！"
+                           }
+                },
+    "CustomIconPath":  "",
+    "Properties":  {
+                       "Weight":  0.05,
+                       "Width":  1,
+                       "Height":  1,
+                       "StackMaxSize":  1,
+                       "HandbookPrice":  114514,
+                       "FleaPrice":  114514,
+                       "MaxHpResource":  2,
+                       "ItemSound":  "med_stimulator"
+                   },
+    "Effects":  {
+                    "OverrideEffects":  true,
+                    "EnergyDelta":  null,
+                    "HydrationDelta":  null,
+                    "DamageEffects":  {
+
+                                      },
+                    "StimulatorBuffGroup":  "REDTEA",
+                    "CustomBuffs":  [
+                                        {
+                                            "BuffType":  "HealthRate",
+                                            "Value":  11.4,
+                                            "Delay":  1,
+                                            "Duration":  180,
+                                            "Chance":  1,
+                                            "AbsoluteValue":  true,
+                                            "SkillName":  ""
+                                        },
+                                        {
+                                            "BuffType":  "DamageModifier",
+                                            "Value":  -1.14,
+                                            "Delay":  1,
+                                            "Duration":  180,
+                                            "Chance":  1,
+                                            "AbsoluteValue":  false,
+                                            "SkillName":  ""
+                                        },
+                                        {
+                                            "BuffType":  "RemoveAllBloodLosses",
+                                            "Value":  0,
+                                            "Delay":  0,
+                                            "Duration":  180,
+                                            "Chance":  1,
+                                            "AbsoluteValue":  true,
+                                            "SkillName":  ""
+                                        },
+                                        {
+                                            "BuffType":  "SkillRate",
+                                            "Value":  3,
+                                            "Delay":  0,
+                                            "Duration":  180,
+                                            "Chance":  1,
+                                            "AbsoluteValue":  true,
+                                            "SkillName":  "Immunity"
+                                        },
+                                        {
+                                            "BuffType":  "SkillRate",
+                                            "Value":  3,
+                                            "Delay":  1,
+                                            "Duration":  180,
+                                            "Chance":  1,
+                                            "AbsoluteValue":  true,
+                                            "SkillName":  "Charisma"
+                                        },
+                                        {
+                                            "BuffType":  "SkillRate",
+                                            "Value":  3,
+                                            "Delay":  1,
+                                            "Duration":  180,
+                                            "Chance":  1,
+                                            "AbsoluteValue":  true,
+                                            "SkillName":  "Memory"
+                                        },
+                                        {
+                                            "BuffType":  "SkillRate",
+                                            "Value":  3,
+                                            "Delay":  1,
+                                            "Duration":  180,
+                                            "Chance":  1,
+                                            "AbsoluteValue":  true,
+                                            "SkillName":  "Intellect"
+                                        },
+                                        {
+                                            "BuffType":  "SkillRate",
+                                            "Value":  3,
+                                            "Delay":  1,
+                                            "Duration":  180,
+                                            "Chance":  1,
+                                            "AbsoluteValue":  true,
+                                            "SkillName":  "Attention"
+                                        },
+                                        {
+                                            "BuffType":  "SkillRate",
+                                            "Value":  3,
+                                            "Delay":  1,
+                                            "Duration":  180,
+                                            "Chance":  1,
+                                            "AbsoluteValue":  true,
+                                            "SkillName":  "RecoilControl"
+                                        },
+                                        {
+                                            "BuffType":  "SkillRate",
+                                            "Value":  3,
+                                            "Delay":  1,
+                                            "Duration":  180,
+                                            "Chance":  1,
+                                            "AbsoluteValue":  true,
+                                            "SkillName":  "Perception"
+                                        },
+                                        {
+                                            "BuffType":  "SkillRate",
+                                            "Value":  3,
+                                            "Delay":  1,
+                                            "Duration":  180,
+                                            "Chance":  1,
+                                            "AbsoluteValue":  true,
+                                            "SkillName":  "CovertMovement"
+                                        },
+                                        {
+                                            "BuffType":  "SkillRate",
+                                            "Value":  3,
+                                            "Delay":  1,
+                                            "Duration":  180,
+                                            "Chance":  1,
+                                            "AbsoluteValue":  true,
+                                            "SkillName":  "MagDrills"
+                                        }
+                                    ]
+                },
+    "Models":  {
+                   "AnimationReferenceTpl":  "5c10c8fd86f7743d7d706df3"
+               },
+    "Audio":  {
+                  "Mode":  "Custom",
+                  "MuteVanillaUseSound":  true,
+                  "Clips":  [
+                                {
+                                    "Stage":  "Start",
+                                    "AudioPath":  "beast_injector_4_6.wav",
+                                    "DelaySeconds":  0.0,
+                                    "Volume":  1.0,
+                                    "MaxDistance":  20.0
+                                },
+                                {
+                                    "Stage":  "End",
+                                    "AudioPath":  "beast_injector_9_10.wav",
+                                    "DelaySeconds":  0.0,
+                                    "Volume":  1.0,
+                                    "MaxDistance":  20.0
+                                }
+                            ]
+              },
+    "Acquisition":  {
+                        "CanSellOnRagfair":  true,
+                        "CanRequireOnRagfair":  true,
+                        "TraderOffers":  [
+                                             {
+                                                 "Enabled":  true,
+                                                 "TraderId":  "696900000000000000000001",
+                                                 "LoyaltyLevel":  1,
+                                                 "Price":  114514,
+                                                 "CurrencyTpl":  "5449016a4bdc2d6f028b456f",
+                                                 "StockCount":  15,
+                                                 "UnlimitedCount":  false,
+                                                 "BuyRestrictionMax":  0,
+                                                 "UnlockQuestId":  ""
+                                             }
+                                         ],
+                        "LootSpawn":  {
+                                          "Enabled":  false,
+                                          "RelativeProbability":  0.3,
+                                          "Maps":  [
+
+                                                   ]
+                                      }
+                    }
+}

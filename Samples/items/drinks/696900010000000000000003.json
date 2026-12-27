@@ -1,0 +1,73 @@
+{
+  "SchemaVersion": 1,
+  "Enabled": true,
+  "Id": "696900010000000000000003",
+  "InternalName": "cif_tactical_energy_drink",
+  "CloneFromTpl": "5448fee04bdc2dbc018b4567",
+  "ParentId": "",
+  "Category": "drinks",
+  "HandbookParentId": "",
+  "BackgroundColor": "blue",
+  "Locales": {
+    "ch": {
+      "Name": "特勤高能补给饮品 (示例)",
+      "ShortName": "高能饮",
+      "Description": "由 Custom Items Framework 创建的独立饮品示例：复用原版水瓶喝水动画，同时恢复水分与能量。"
+    },
+    "en": {
+      "Name": "Tactical Energy Ration Drink (Sample)",
+      "ShortName": "TacDrink",
+      "Description": "Independent custom drink sample restoring both hydration and energy."
+    }
+  },
+  "CustomIconPath": "",
+  "Properties": {
+    "Weight": 0.5,
+    "Width": 1,
+    "Height": 2,
+    "StackMaxSize": 1,
+    "HandbookPrice": 18000,
+    "FleaPrice": 24000,
+    "FoodUseTime": 2.5,
+    "MaxResource": 80,
+    "ItemSound": "food_bottle"
+  },
+  "Effects": {
+    "OverrideEffects": true,
+    "EnergyDelta": 45,
+    "HydrationDelta": 55,
+    "DamageEffects": {},
+    "StimulatorBuffGroup": "",
+    "CustomBuffs": []
+  },
+  "Models": {
+    "AnimationReferenceTpl": "5448fee04bdc2dbc018b4567"
+  },
+  "Audio": {
+    "Mode": "Vanilla",
+    "MuteVanillaUseSound": false,
+    "Clips": []
+  },
+  "Acquisition": {
+    "CanSellOnRagfair": true,
+    "CanRequireOnRagfair": true,
+    "TraderOffers": [
+      {
+        "Enabled": true,
+        "TraderId": "696900000000000000000001",
+        "LoyaltyLevel": 1,
+        "Price": 18000,
+        "CurrencyTpl": "5449016a4bdc2d6f028b456f",
+        "StockCount": 20,
+        "UnlimitedCount": false,
+        "BuyRestrictionMax": 0,
+        "UnlockQuestId": ""
+      }
+    ],
+    "LootSpawn": {
+      "Enabled": true,
+      "RelativeProbability": 0.4,
+      "Maps": []
+    }
+  }
+}

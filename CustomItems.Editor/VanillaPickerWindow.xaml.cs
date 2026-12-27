@@ -1,0 +1,121 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace CustomItems.Editor;
+
+public sealed class VanillaPickerRowVm : INotifyPropertyChanged
+{
+    private ImageSource? _icon;
+
+    public OfflineVanillaItem Item { get; init; } = null!;
+    public string DisplayName { get; init; } = string.Empty;
+    public string SubLabel { get; init; } = string.Empty;
+    public string GroupLabel { get; init; } = string.Empty;
+
+    public ImageSource? Icon
+    {
+        get => _icon;
+        set { _icon = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Icon))); }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
+public partial class VanillaPickerWindow : Window
+{
+    private static readonly (string Key, string LabelCh, string LabelEn)[] Groups =
+    {
+        ("supported", "全部支持类别（配件/弹药/医疗/饮食/容器）", "All Supported"),
+        ("weapon_mods", "枪械配件（弹匣/握把/枪口/瞄具等）", "Weapon Mods"),
+        ("ammo", "弹药 / 子弹", "Ammo"),
+        ("medical", "医疗用品 / 针剂 / 手术包", "Medical"),
+        ("food", "食物", "Food"),
+        ("drinks", "饮料", "Drinks"),
+        ("containers", "容器 / 箱子 / 背包 / 安全箱", "Containers / Backpacks / Cases")
+    };
+
+    private readonly OfflineCatalog _catalog;
+    private readonly VanillaIconCache _iconCache;
+    private readonly bool _usableOnly;
+    private readonly bool _isEnglish;
+
+    public OfflineVanillaItem? SelectedItem { get; private set; }
+
+    public VanillaPickerWindow(OfflineCatalog catalog, VanillaIconCache iconCache, bool usableOnly, bool isEnglish, string title)
+    {
+        InitializeComponent();
+        _catalog = catalog;
+        _iconCache = iconCache;
+        _usableOnly = usableOnly;
+        _isEnglish = isEnglish;
+        Title = title;
+        TxtPickerTitle.Text = title;
+
+        GroupFilterBox.ItemsSource = Groups.Select(g => isEnglish ? g.LabelEn : g.LabelCh).ToList();
+        GroupFilterBox.SelectedIndex = 0;
+        RunSearch();
+    }
+
+    private void RunSearch()
+    {
+        var grpKey = GroupFilterBox.SelectedIndex >= 0 && GroupFilterBox.SelectedIndex < Groups.Length
+            ? Groups[GroupFilterBox.SelectedIndex].Key
+            : "supported";
+
+        var items = _catalog.SearchItems(SearchBox.Text, grpKey, _usableOnly, limit: 0);
+        var vms = items.Select(it => new VanillaPickerRowVm
+        {
+            Item = it,
+            DisplayName = _isEnglish ? it.NameEn : it.NameCh,
+            SubLabel = _isEnglish ? $"Short: {it.ShortNameEn}" : $"简称: {it.ShortNameCh}",
+            GroupLabel = GroupDisplay(it.GroupKey),
+            Icon = _iconCache.GetCachedImmediate(it.Id)
+        }).ToList();
+
+        ResultList.ItemsSource = vms;
+        TxtResultCount.Text = _isEnglish ? $"Total: {vms.Count} items (double-click to select)" : $"共找到 {vms.Count} 项（可自由滚动浏览，双击直接选定）";
+    }
+
+    private void Row_Loaded(object sender, RoutedEventArgs e) => EnsureRowIcon(sender);
+    private void Row_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e) => EnsureRowIcon(sender);
+
+    private void EnsureRowIcon(object sender)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is VanillaPickerRowVm vm && vm.Icon == null)
+        {
+            _iconCache.RequestIconAsync(vm.Item.Id, img => { if (img != null) vm.Icon = img; });
+        }
+    }
+
+    private string GroupDisplay(string key) => key switch
+    {
+        "weapon_mods" => _isEnglish ? "Weapon Mod" : "枪械配件",
+        "ammo" => _isEnglish ? "Ammo" : "弹药",
+        "medical" => _isEnglish ? "Medical" : "医疗",
+        "food" => _isEnglish ? "Food" : "食物",
+        "drinks" => _isEnglish ? "Drink" : "饮料",
+        "containers" => _isEnglish ? "Container" : "容器",
+        _ => _isEnglish ? "Other" : "其他"
+    };
+
+    private void SearchBtn_Click(object sender, RoutedEventArgs e) => RunSearch();
+    private void GroupFilterBox_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (IsLoaded) RunSearch(); }
+    private void SearchBox_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) RunSearch(); }
+    private void ResultList_MouseDoubleClick(object sender, MouseButtonEventArgs e) => Confirm();
+    private void Confirm_Click(object sender, RoutedEventArgs e) => Confirm();
+
+    private void Confirm()
+    {
+        if (ResultList.SelectedItem is VanillaPickerRowVm vm)
+        {
+            SelectedItem = vm.Item;
+            DialogResult = true;
+            Close();
+        }
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) { DialogResult = false; Close(); }
+}

@@ -1,0 +1,74 @@
+{
+  "SchemaVersion": 1,
+  "Enabled": true,
+  "Id": "8ef5b2eb0000000000000003",
+  "InternalName": "cif_tactical_custom_foregrip",
+  "CloneFromTpl": "59fc48e086f77463b1118392",
+  "ParentId": "",
+  "Category": "weapon_mods",
+  "HandbookParentId": "5b5f71de86f774093f2ecf13",
+  "BackgroundColor": "blue",
+  "Locales": {
+    "ch": {
+      "Name": "特勤定制战术前握把（示例）",
+      "ShortName": "特勤握把",
+      "Description": "由 Custom Items Framework 创建的独立枪械配件示例：克隆自原版 RVG 前握把，提供高人机工效与后座力优化，自动兼容原版及第三方 Mod 导轨插槽。"
+    },
+    "en": {
+      "Name": "Tactical Custom Foregrip (Sample)",
+      "ShortName": "TacGrip",
+      "Description": "Independent weapon mod sample created with Custom Items Framework: cloned from the vanilla RVG foregrip with enhanced ergonomics and recoil control, automatically compatible with vanilla and modded rail slots."
+    }
+  },
+  "CustomIconPath": "",
+  "Properties": {
+    "Weight": 0.18,
+    "Width": 1,
+    "Height": 1,
+    "StackMaxSize": 1,
+    "HandbookPrice": 5000,
+    "FleaPrice": 5000,
+    "ItemSound": "mod",
+    "Ergonomics": 40,
+    "Recoil": -30,
+    "Accuracy": 0,
+    "Velocity": 0,
+    "Loudness": 0
+  },
+  "Effects": {
+    "OverrideEffects": false,
+    "DamageEffects": {},
+    "StimulatorBuffGroup": "",
+    "CustomBuffs": []
+  },
+  "Models": {
+    "AnimationReferenceTpl": ""
+  },
+  "Audio": {
+    "Mode": "Vanilla",
+    "MuteVanillaUseSound": false,
+    "Clips": []
+  },
+  "Acquisition": {
+    "CanSellOnRagfair": true,
+    "CanRequireOnRagfair": false,
+    "TraderOffers": [
+      {
+        "Enabled": true,
+        "TraderId": "696900000000000000000001",
+        "LoyaltyLevel": 1,
+        "Price": 5000,
+        "CurrencyTpl": "5449016a4bdc2d6f028b456f",
+        "StockCount": 20,
+        "UnlimitedCount": false,
+        "BuyRestrictionMax": 0,
+        "UnlockQuestId": ""
+      }
+    ],
+    "LootSpawn": {
+      "Enabled": false,
+      "RelativeProbability": 0.5,
+      "Maps": []
+    }
+  }
+}

@@ -1,0 +1,582 @@
+<Window x:Class="CustomItems.Editor.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Custom Items Manager"
+        Height="830" Width="1360" MinHeight="680" MinWidth="1080"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" ResizeMode="CanResize"
+        StateChanged="Window_StateChanged"
+        Background="{StaticResource BgBrush}">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="46" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0"/>
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="TitleBarBtn" TargetType="Button">
+            <Setter Property="Width" Value="42"/>
+            <Setter Property="Height" Value="46"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#A8B5C4"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#1E2733"/>
+                                <Setter Property="Foreground" Value="#F1F5F9"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#2A3647"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="TitleBarCloseBtn" TargetType="Button" BasedOn="{StaticResource TitleBarBtn}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#C42B1C"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#A52216"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Border x:Name="WindowOuterBorder" BorderBrush="#26303D" BorderThickness="1" Background="{StaticResource BgBrush}">
+    <Grid x:Name="RootGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="46"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="48"/>
+        </Grid.RowDefinitions>
+
+        <!-- Custom Dark Title Bar & Header -->
+        <Border Grid.Row="0" Background="#0B0E12" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,0,0,1" Padding="14,0,0,0">
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="pack://application:,,,/app_icon.png" Width="22" Height="22" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <TextBlock Text="CUSTOM ITEMS FRAMEWORK" Foreground="{StaticResource AccentBrush}" FontWeight="Bold" FontSize="14.5" VerticalAlignment="Center"/>
+                    <TextBlock Tag="loc:app_subtitle" Text="" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <TextBlock x:Name="HeaderStatusText" Text="" Foreground="{StaticResource OkBrush}" FontSize="12" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                    <Button Tag="loc:btn_open_mod" Click="OpenModFolder_Click" VerticalAlignment="Center" Height="28" Margin="0,0,8,0" Padding="12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+                    <Button Tag="loc:btn_reload" Click="ReloadAll_Click" VerticalAlignment="Center" Height="28" Margin="0,0,14,0" Padding="12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+                    <Border Width="1" Height="18" Background="#25303E" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <Button Content="─" ToolTip="最小化 / Minimize" Style="{StaticResource TitleBarBtn}" Click="MinimizeWindow_Click"/>
+                    <Button x:Name="BtnMaxRestore" Content="☐" ToolTip="最大化 / Maximize" Style="{StaticResource TitleBarBtn}" Click="MaxRestoreWindow_Click"/>
+                    <Button Content="✕" ToolTip="关闭 / Close" Style="{StaticResource TitleBarCloseBtn}" Click="CloseWindow_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Main Body -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="310"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Sidebar -->
+            <Border Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,0,1,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="10">
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Tag="loc:btn_create" Style="{StaticResource PrimaryBtn}" Click="CreateNewItem_Click" Margin="0,0,5,5"/>
+                            <Button Tag="loc:btn_duplicate" Click="DuplicateItem_Click" Margin="0,0,5,5"/>
+                            <Button Tag="loc:btn_import" Click="ImportJson_Click" Margin="0,0,5,5"/>
+                            <Button Tag="loc:btn_export_all" Click="ExportAll_Click" Margin="0,0,0,5"/>
+                        </WrapPanel>
+                        <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" Margin="0,0,0,8"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="CategoryFilterBox" Grid.Column="0" SelectionChanged="CategoryFilterBox_SelectionChanged"/>
+                            <Button Tag="loc:btn_add_cat" Grid.Column="1" Click="AddCategory_Click" Margin="6,0,0,0" Padding="8,4"/>
+                        </Grid>
+                    </StackPanel>
+
+                    <ListBox x:Name="ItemListBox" Grid.Row="1" Background="Transparent" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="ItemListBox_SelectionChanged" Margin="6,0,6,6">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="Padding" Value="0"/>
+                                <Setter Property="Margin" Value="0,0,0,5"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="bd" Background="#1D242E" BorderBrush="Transparent" BorderThickness="1" CornerRadius="7" Padding="8">
+                                                <ContentPresenter/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                    <Setter TargetName="bd" Property="Background" Value="#252E3A"/>
+                                                </Trigger>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="bd" Property="BorderBrush" Value="#3D4A5D"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="44"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Width="40" Height="40" CornerRadius="6" Background="#0D1117" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1">
+                                        <Image Source="{Binding Thumbnail}" Stretch="Uniform" Margin="2"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding DisplayTitle}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Subtitle}" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+
+            <!-- Right Tabbed Editor -->
+            <TabControl x:Name="MainTabs" Grid.Column="1" Background="{StaticResource BgBrush}">
+                <!-- A. Basic Info -->
+                <TabItem x:Name="TabBasic" Tag="loc:tab_a">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+                        <StackPanel MaxWidth="960" HorizontalAlignment="Left" Width="920">
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock Tag="loc:sec_basic_id" Style="{StaticResource SectionTitle}" Margin="0"/>
+                                        <CheckBox x:Name="ChkEnabled" Tag="loc:chk_enabled" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+
+                                    <Border Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,12">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="64"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="56" Height="56" CornerRadius="6" Background="#0A0D12" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1">
+                                                <Image x:Name="ImgCloneSourceIcon" Stretch="Uniform" Margin="3"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                <TextBlock Tag="loc:lbl_clone_hint" Foreground="{StaticResource MutedBrush}" FontSize="11.5"/>
+                                                <TextBlock x:Name="TxtCloneSourceName" Text="" FontWeight="SemiBold" FontSize="14" Margin="0,3,0,0"/>
+                                                <TextBlock x:Name="TxtCloneSourceSub" Text="" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                            <Button Grid.Column="2" Tag="loc:btn_pick_vanilla" Style="{StaticResource PrimaryBtn}" VerticalAlignment="Center" Click="PickCloneTpl_Click"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <UniformGrid Columns="2" Margin="0,0,0,4">
+                                        <StackPanel Margin="0,0,10,8">
+                                            <TextBlock Tag="loc:lbl_category" Style="{StaticResource FieldLabel}"/>
+                                            <ComboBox x:Name="CmbCategory" SelectionChanged="CmbCategory_SelectionChanged"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,0,8">
+                                            <TextBlock Tag="loc:lbl_bgcolor" Style="{StaticResource FieldLabel}"/>
+                                            <ComboBox x:Name="CmbBgColor"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,10,8">
+                                            <TextBlock Tag="loc:lbl_item_id" Style="{StaticResource FieldLabel}"/>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <TextBox x:Name="TxtId" Grid.Column="0"/>
+                                                <Button Grid.Column="1" Tag="loc:btn_gen_id" Click="GenId_Click" Margin="6,0,0,0"/>
+                                            </Grid>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,0,8">
+                                            <TextBlock Tag="loc:lbl_internal_name" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox x:Name="TxtInternalName"/>
+                                        </StackPanel>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Single clean Name & Description card -->
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Tag="loc:sec_name_desc" Style="{StaticResource SectionTitle}"/>
+                                    <UniformGrid Columns="2">
+                                        <StackPanel Margin="0,0,10,8"><TextBlock Tag="loc:lbl_name" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtItemName"/></StackPanel>
+                                        <StackPanel Margin="0,0,0,8"><TextBlock Tag="loc:lbl_short" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtItemShort"/></StackPanel>
+                                    </UniformGrid>
+                                    <TextBlock Tag="loc:lbl_desc" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="TxtItemDesc" AcceptsReturn="True" TextWrapping="Wrap" Height="80"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- B. Properties -->
+                <TabItem x:Name="TabProps" Tag="loc:tab_b">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+                        <StackPanel MaxWidth="960" HorizontalAlignment="Left" Width="920">
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Tag="loc:sec_common_props" Style="{StaticResource SectionTitle}"/>
+                                    <UniformGrid Columns="4">
+                                        <StackPanel Margin="0,0,10,10"><TextBlock Tag="loc:lbl_weight" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtWeight"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,10"><TextBlock Tag="loc:lbl_width" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtWidth"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,10"><TextBlock Tag="loc:lbl_height" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtHeight"/></StackPanel>
+                                        <StackPanel Margin="0,0,0,10"><TextBlock Tag="loc:lbl_stack" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtStack"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_hb_price" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtHandbookPrice"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_flea_price" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtFleaPrice"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_max_dur" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtMaxDurability"/></StackPanel>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="CardMedProps" Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Tag="loc:sec_med_props" Style="{StaticResource SectionTitle}"/>
+                                    <UniformGrid Columns="3">
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_med_time" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtMedUseTime"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_max_hp" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtMaxHp"/></StackPanel>
+                                        <StackPanel><TextBlock Tag="loc:lbl_hp_rate" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtHpRate"/></StackPanel>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="CardFoodProps" Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Tag="loc:sec_food_props" Style="{StaticResource SectionTitle}"/>
+                                    <UniformGrid Columns="2">
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_food_time" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtFoodUseTime"/></StackPanel>
+                                        <StackPanel><TextBlock Tag="loc:lbl_max_res" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtMaxResource"/></StackPanel>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="CardWeaponModProps" Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Tag="loc:sec_mod_props" Style="{StaticResource SectionTitle}"/>
+                                    <UniformGrid Columns="4">
+                                        <StackPanel Margin="0,0,10,10"><TextBlock Tag="loc:lbl_ergo" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtErgo"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,10"><TextBlock Tag="loc:lbl_recoil" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtRecoil"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,10"><TextBlock Tag="loc:lbl_acc" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtAccuracy"/></StackPanel>
+                                        <StackPanel Margin="0,0,0,10"><TextBlock Tag="loc:lbl_vel" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtVelocity"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_loud" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtLoudness"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_load_unload" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtLoadUnload"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_check_time" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtCheckTime"/></StackPanel>
+                                        <StackPanel><TextBlock Tag="loc:lbl_mag_cap" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtMagCap"/></StackPanel>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="CardAmmoProps" Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Tag="loc:sec_ammo_props" Style="{StaticResource SectionTitle}"/>
+                                    <UniformGrid Columns="4">
+                                        <StackPanel Margin="0,0,10,10"><TextBlock Tag="loc:lbl_dmg" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtAmmoDamage"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,10"><TextBlock Tag="loc:lbl_pen" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtPenetration"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,10"><TextBlock Tag="loc:lbl_armor_dmg" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtArmorDamage"/></StackPanel>
+                                        <StackPanel Margin="0,0,0,10"><TextBlock Tag="loc:lbl_init_spd" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtInitSpeed"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_ammo_rec" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtAmmoRec"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_ammo_acc" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtAmmoAccr"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_lbleed" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtLightBleedDelta"/></StackPanel>
+                                        <StackPanel><TextBlock Tag="loc:lbl_hbleed" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtHeavyBleedDelta"/></StackPanel>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="CardContainerProps" Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Tag="loc:sec_container_props" Style="{StaticResource SectionTitle}"/>
+                                    <UniformGrid Columns="2" Margin="0,0,0,10">
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_cont_h" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtContainerH"/></StackPanel>
+                                        <StackPanel><TextBlock Tag="loc:lbl_cont_v" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtContainerV"/></StackPanel>
+                                    </UniformGrid>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                        <CheckBox x:Name="ChkContainerMerge" Tag="loc:chk_cont_merge" Margin="0,0,22,0"/>
+                                        <CheckBox x:Name="ChkContainerNesting" Tag="loc:chk_cont_nesting"/>
+                                    </StackPanel>
+                                    <TextBlock Tag="loc:lbl_cont_mode" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox x:Name="CmbContainerFilterMode" Width="360" HorizontalAlignment="Left" Margin="0,0,0,12" SelectionChanged="CmbContainerFilterMode_SelectionChanged"/>
+                                    <StackPanel x:Name="ContainerCustomFilterBox">
+                                        <DockPanel Margin="0,0,0,8">
+                                            <TextBlock Tag="loc:lbl_cont_allowed" Style="{StaticResource FieldLabel}" Margin="0" VerticalAlignment="Center"/>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <Button Tag="loc:btn_select_all" Click="ContainerSelectAll_Click" Padding="10,4" Margin="0,0,6,0"/>
+                                                <Button Tag="loc:btn_select_none" Click="ContainerSelectNone_Click" Padding="10,4"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <Border Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="6" Padding="10">
+                                            <WrapPanel x:Name="ContainerAllowedPanel"/>
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- C. Effects -->
+                <TabItem x:Name="TabEffects" Tag="loc:tab_c">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+                        <StackPanel MaxWidth="960" HorizontalAlignment="Left" Width="920">
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock Tag="loc:sec_effects" Style="{StaticResource SectionTitle}" Margin="0"/>
+                                        <CheckBox x:Name="ChkOverrideEffects" Tag="loc:chk_override_eff" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <UniformGrid Columns="2" Margin="0,0,0,10">
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_energy" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtEnergy"/></StackPanel>
+                                        <StackPanel><TextBlock Tag="loc:lbl_hydration" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtHydration"/></StackPanel>
+                                    </UniformGrid>
+                                    <StackPanel x:Name="DamageEffectsPanel"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <TextBlock Tag="loc:sec_buffs" Style="{StaticResource SectionTitle}" Margin="0"/>
+                                        <Button Tag="loc:btn_add_buff" Click="AddCustomBuff_Click" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <TextBlock Tag="loc:lbl_buff_group" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox x:Name="CmbStimBuffGroup" IsEditable="True" Margin="0,0,0,10"/>
+                                    <StackPanel x:Name="CustomBuffsPanel"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- D. Vanilla Model & Animation -->
+                <TabItem x:Name="TabVanillaModel" Tag="loc:tab_d">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+                        <StackPanel MaxWidth="960" HorizontalAlignment="Left" Width="920">
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Tag="loc:sec_vanilla_anim" Style="{StaticResource SectionTitle}"/>
+                                    <TextBlock Tag="loc:lbl_vanilla_anim_desc" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12"/>
+
+                                    <Border Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="8" Padding="12">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="64"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="56" Height="56" CornerRadius="6" Background="#0A0D12" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1">
+                                                <Image x:Name="ImgAnimRefIcon" Stretch="Uniform" Margin="3"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                <TextBlock Tag="loc:lbl_anim_cur" Foreground="{StaticResource MutedBrush}" FontSize="11.5"/>
+                                                <TextBlock x:Name="TxtAnimRefName" Text="" FontWeight="SemiBold" FontSize="14" Margin="0,3,0,0"/>
+                                                <TextBlock x:Name="TxtAnimRefSub" Text="" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Tag="loc:btn_reset_default" Click="ClearAnimRef_Click" Margin="0,0,6,0"/>
+                                                <Button Tag="loc:btn_pick_vanilla" Style="{StaticResource PrimaryBtn}" Click="PickAnimRef_Click"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+
+                                    <TextBlock Tag="loc:lbl_adv_tip" Foreground="{StaticResource MutedBrush}" FontSize="11.5" Margin="0,12,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- E. Traders & Loot -->
+                <TabItem x:Name="TabAcq" Tag="loc:tab_e">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+                        <StackPanel MaxWidth="960" HorizontalAlignment="Left" Width="920">
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Tag="loc:sec_flea_loot" Style="{StaticResource SectionTitle}"/>
+                                    <WrapPanel Margin="0,0,0,10">
+                                        <CheckBox x:Name="ChkFleaSell" Tag="loc:chk_flea_sell" Margin="0,0,20,0"/>
+                                        <CheckBox x:Name="ChkFleaReq" Tag="loc:chk_flea_req" Margin="0,0,20,0"/>
+                                        <CheckBox x:Name="ChkLootEnable" Tag="loc:chk_loot_en"/>
+                                    </WrapPanel>
+                                    <StackPanel Margin="0,0,0,10" Width="280" HorizontalAlignment="Left">
+                                        <TextBlock Tag="loc:lbl_loot_prob" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox x:Name="TxtLootProb"/>
+                                    </StackPanel>
+                                    <TextBlock Tag="loc:lbl_loot_maps" Style="{StaticResource FieldLabel}"/>
+                                    <WrapPanel x:Name="MapCheckboxesPanel" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock Tag="loc:sec_traders" Style="{StaticResource SectionTitle}" Margin="0"/>
+                                        <Button Tag="loc:btn_add_trader" Style="{StaticResource PrimaryBtn}" Click="AddTraderOffer_Click" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <StackPanel x:Name="TraderOffersPanel"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- F. Advanced (External) -->
+                <TabItem x:Name="TabAdvanced" Tag="loc:tab_f">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+                        <StackPanel MaxWidth="960" HorizontalAlignment="Left" Width="920">
+                            <Border Background="#1E1A12" BorderBrush="#6E5220" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
+                                <TextBlock Tag="loc:banner_adv" Foreground="#E6C27A" FontSize="12" TextWrapping="Wrap"/>
+                            </Border>
+
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Tag="loc:sec_ext_model" Style="{StaticResource SectionTitle}"/>
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="290"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Height="210" Background="#090C10" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="8"
+                                                MouseLeftButtonDown="Viewport_MouseDown" MouseMove="Viewport_MouseMove" MouseLeftButtonUp="Viewport_MouseUp">
+                                            <Viewport3D x:Name="ObjViewport">
+                                                <Viewport3D.Camera>
+                                                    <PerspectiveCamera Position="0,0.4,3.2" LookDirection="0,-0.1,-3.2" UpDirection="0,1,0" FieldOfView="45"/>
+                                                </Viewport3D.Camera>
+                                                <ModelVisual3D>
+                                                    <ModelVisual3D.Content>
+                                                        <Model3DGroup>
+                                                            <AmbientLight Color="#505050"/>
+                                                            <DirectionalLight Color="#FFFFFF" Direction="-0.6,-0.8,-1"/>
+                                                            <DirectionalLight Color="#88AACC" Direction="0.8,0.4,0.6"/>
+                                                        </Model3DGroup>
+                                                    </ModelVisual3D.Content>
+                                                </ModelVisual3D>
+                                                <ModelVisual3D x:Name="ObjModelVisual"/>
+                                            </Viewport3D>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                                            <DockPanel Margin="0,0,0,8">
+                                                <TextBlock Tag="loc:lbl_slot_3d" Style="{StaticResource FieldLabel}" Margin="0"/>
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                    <Button Tag="loc:btn_imp_model" Click="BrowseModel_Click" Margin="0,0,6,0" Padding="8,4"/>
+                                                    <Button Tag="loc:btn_imp_tex" Click="BrowseTexture_Click" Padding="8,4"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <ComboBox x:Name="CmbModelSlotSelect" SelectionChanged="CmbModelSlotSelect_SelectionChanged" Margin="0,0,0,10"/>
+                                            <UniformGrid Columns="3">
+                                                <StackPanel Margin="0,0,8,8"><TextBlock Tag="loc:lbl_mod_src" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CmbSlotSource" SelectionChanged="ModelSlotField_Changed"/></StackPanel>
+                                                <StackPanel Margin="0,0,8,8"><TextBlock Tag="loc:lbl_mod_file" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CmbSlotModel" SelectionChanged="ModelSlotField_Changed"/></StackPanel>
+                                                <StackPanel Margin="0,0,0,8"><TextBlock Tag="loc:lbl_tex_file" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CmbSlotTex" SelectionChanged="ModelSlotField_Changed"/></StackPanel>
+                                                <StackPanel Margin="0,0,8,8"><TextBlock Tag="loc:lbl_bone" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtSlotBone" TextChanged="ModelSlotText_Changed"/></StackPanel>
+                                                <StackPanel Margin="0,0,8,8"><TextBlock Tag="loc:lbl_tint" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtSlotTint" TextChanged="ModelSlotText_Changed"/></StackPanel>
+                                                <StackPanel Margin="0,0,0,8"><TextBlock Tag="loc:lbl_bundle_asset" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtSlotAssetName" TextChanged="ModelSlotText_Changed"/></StackPanel>
+                                            </UniformGrid>
+                                            <CheckBox x:Name="ChkSlotHideVanilla" Tag="loc:chk_hide_vanilla" Checked="ModelSlotField_Changed" Unchecked="ModelSlotField_Changed" Margin="0,2,0,8"/>
+                                            <UniformGrid Columns="3">
+                                                <StackPanel Margin="0,0,8,0">
+                                                    <TextBlock Tag="loc:lbl_pos" Style="{StaticResource FieldLabel}"/>
+                                                    <UniformGrid Columns="3">
+                                                        <TextBox x:Name="TxtPosX" Margin="0,0,3,0" TextChanged="ModelSlotText_Changed"/>
+                                                        <TextBox x:Name="TxtPosY" Margin="0,0,3,0" TextChanged="ModelSlotText_Changed"/>
+                                                        <TextBox x:Name="TxtPosZ" TextChanged="ModelSlotText_Changed"/>
+                                                    </UniformGrid>
+                                                </StackPanel>
+                                                <StackPanel Margin="0,0,8,0">
+                                                    <TextBlock Tag="loc:lbl_rot" Style="{StaticResource FieldLabel}"/>
+                                                    <UniformGrid Columns="3">
+                                                        <TextBox x:Name="TxtRotX" Margin="0,0,3,0" TextChanged="ModelSlotText_Changed"/>
+                                                        <TextBox x:Name="TxtRotY" Margin="0,0,3,0" TextChanged="ModelSlotText_Changed"/>
+                                                        <TextBox x:Name="TxtRotZ" TextChanged="ModelSlotText_Changed"/>
+                                                    </UniformGrid>
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Tag="loc:lbl_scale" Style="{StaticResource FieldLabel}"/>
+                                                    <UniformGrid Columns="3">
+                                                        <TextBox x:Name="TxtScaleX" Margin="0,0,3,0" TextChanged="ModelSlotText_Changed"/>
+                                                        <TextBox x:Name="TxtScaleY" Margin="0,0,3,0" TextChanged="ModelSlotText_Changed"/>
+                                                        <TextBox x:Name="TxtScaleZ" TextChanged="ModelSlotText_Changed"/>
+                                                    </UniformGrid>
+                                                </StackPanel>
+                                            </UniformGrid>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Tag="loc:lbl_native_bundle" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="TxtNativePrefab"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock Tag="loc:sec_ext_audio" Style="{StaticResource SectionTitle}" Margin="0"/>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Tag="loc:btn_imp_audio" Click="BrowseAudio_Click" Margin="0,0,6,0"/>
+                                            <Button Tag="loc:btn_add_audio" Style="{StaticResource PrimaryBtn}" Click="AddAudioClip_Click"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <UniformGrid Columns="2" Margin="0,0,0,10">
+                                        <StackPanel Margin="0,0,12,0">
+                                            <TextBlock Tag="loc:lbl_audio_mode" Style="{StaticResource FieldLabel}"/>
+                                            <ComboBox x:Name="CmbAudioMode"/>
+                                        </StackPanel>
+                                        <StackPanel VerticalAlignment="Bottom">
+                                            <CheckBox x:Name="ChkMuteVanilla" Tag="loc:chk_mute_vanilla"/>
+                                        </StackPanel>
+                                    </UniformGrid>
+                                    <StackPanel x:Name="AudioClipsPanel"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+            </TabControl>
+        </Grid>
+
+        <!-- Footer with bottom-left Language Dropdown (extensible via locales/*.json) -->
+        <Border Grid.Row="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,1,0,0" Padding="14,0">
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <ComboBox x:Name="CmbLanguage" Width="135" Margin="0,0,12,0" SelectionChanged="CmbLanguage_SelectionChanged" ToolTip="语言包目录：CustomItemsFramework/locales/*.json"/>
+                    <TextBlock x:Name="FooterToast" Text="" Foreground="{StaticResource MutedBrush}" FontSize="12"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button Tag="loc:btn_export_cur" Click="ExportCurrent_Click" Margin="0,0,8,0"/>
+                    <Button Tag="loc:btn_delete" Style="{StaticResource DangerBtn}" Click="DeleteCurrent_Click" Margin="0,0,8,0"/>
+                    <Button Tag="loc:btn_save" Style="{StaticResource PrimaryBtn}" Click="SaveCurrent_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+    </Border>
+</Window>

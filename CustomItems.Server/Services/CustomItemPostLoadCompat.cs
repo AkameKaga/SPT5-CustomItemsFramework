@@ -1,0 +1,248 @@
+using CustomItems.Shared.Models;
+using CustomItems.Shared.Validation;
+using SPTarkov.Common.Models.Logging;
+using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.DI;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+
+namespace CustomItems.Server.Services;
+
+/// <summary>
+/// Stage 2A (OnLoadOrder.TraderRegistration + 10): Runs right AFTER AkameKagaTraderRegistrar
+/// and BEFORE RagfairCallbacks, so AkameKaga's assort is populated before Flea Market offers generate.
+/// </summary>
+[Injectable(TypePriority = OnLoadOrder.TraderRegistration + 10)]
+public sealed class CustomItemTraderAssortLoader : IOnLoad
+{
+    private readonly ISptLogger<CustomItemTraderAssortLoader> _logger;
+    private readonly CustomItemRegistrar _registrar;
+    private readonly TradersTable _tradersTable;
+
+    public CustomItemTraderAssortLoader(
+        ISptLogger<CustomItemTraderAssortLoader> logger,
+        CustomItemRegistrar registrar,
+        TradersTable tradersTable)
+    {
+        _logger = logger;
+        _registrar = registrar;
+        _tradersTable = tradersTable;
+    }
+
+    public Task OnLoadAsync(CancellationToken cancellationToken = default)
+    {
+        int totalOffersAdded = 0;
+        foreach (var def in _registrar.RegisteredDefinitions)
+        {
+            foreach (var offer in def.Acquisition.TraderOffers.Where(o => o.Enabled))
+            {
+                if (RegisterTraderOffer(def.Id, offer))
+                    totalOffersAdded++;
+            }
+        }
+
+        _logger.Success($"[CustomItems] 商人上架完成：已为独立商人 AkameKaga 及原版商人上架 {totalOffersAdded} 条商品。");
+        return Task.CompletedTask;
+    }
+
+    private bool RegisterTraderOffer(string itemId, TraderOfferConfig offer)
+    {
+        if (!ItemValidator.IsValidMongoId(offer.TraderId)) return false;
+        var traderId = new MongoId(offer.TraderId);
+        if (!_tradersTable.TryGetValue(traderId, out var trader) || trader.Assort == null) return false;
+
+        var assortHex = ItemValidator.ComputeSha256Hex($"{itemId}_{offer.TraderId}_{offer.LoyaltyLevel}")[..24];
+        var assortId = new MongoId(assortHex);
+
+        trader.Assort.Items ??= new List<Item>();
+        trader.Assort.BarterScheme ??= new Dictionary<MongoId, List<List<BarterScheme>>>();
+        trader.Assort.LoyalLevelItems ??= new Dictionary<MongoId, int>();
+
+        if (trader.Assort.Items.Any(i => i.Id == assortId)) return false;
+
+        trader.Assort.Items.Add(new Item
+        {
+            Id = assortId,
+            Template = new MongoId(itemId),
+            ParentId = "hideout",
+            SlotId = "hideout",
+            Upd = new Upd
+            {
+                UnlimitedCount = offer.UnlimitedCount,
+                StackObjectsCount = offer.UnlimitedCount ? 999999 : Math.Max(1, offer.StockCount),
+                BuyRestrictionMax = offer.BuyRestrictionMax > 0 ? offer.BuyRestrictionMax : null,
+                BuyRestrictionCurrent = offer.BuyRestrictionMax > 0 ? 0 : null
+            }
+        });
+
+        var currencyTpl = ItemValidator.IsValidMongoId(offer.CurrencyTpl)
+            ? new MongoId(offer.CurrencyTpl)
+            : new MongoId("5449016a4bdc2d6f028b456f");
+
+        trader.Assort.BarterScheme[assortId] = new List<List<BarterScheme>>
+        {
+            new()
+            {
+                new BarterScheme
+                {
+                    Count = Math.Max(1, offer.Price),
+                    Template = currencyTpl
+                }
+            }
+        };
+
+        trader.Assort.LoyalLevelItems[assortId] = Math.Clamp(offer.LoyaltyLevel, 1, 4);
+
+        if (!string.IsNullOrWhiteSpace(offer.UnlockQuestId) &&
+            ItemValidator.IsValidMongoId(offer.UnlockQuestId) &&
+            trader.QuestAssort != null)
+        {
+            if (!trader.QuestAssort.TryGetValue("success", out var successMap))
+            {
+                successMap = new Dictionary<MongoId, MongoId>();
+                trader.QuestAssort["success"] = successMap;
+            }
+            successMap[assortId] = new MongoId(offer.UnlockQuestId);
+        }
+
+        return true;
+    }
+}
+
+/// <summary>
+/// Stage 2B (OnLoadOrder.PostLoad + 50): Runs AFTER all third-party mods (EpicsAIO, WTT, COTI, etc.)
+/// have finished loading, wiring cross-mod slot/cartridge/chamber compatibility and static container loot spawns.
+/// </summary>
+[Injectable(TypePriority = OnLoadOrder.PostLoad + 50)]
+public sealed class CustomItemPostLoadCompat : IOnLoad
+{
+    private readonly ISptLogger<CustomItemPostLoadCompat> _logger;
+    private readonly CustomItemRegistrar _registrar;
+    private readonly TemplateTable _templateTable;
+    private readonly LocationTable _locationTable;
+
+    public CustomItemPostLoadCompat(
+        ISptLogger<CustomItemPostLoadCompat> logger,
+        CustomItemRegistrar registrar,
+        TemplateTable templateTable,
+        LocationTable locationTable)
+    {
+        _logger = logger;
+        _registrar = registrar;
+        _templateTable = templateTable;
+        _locationTable = locationTable;
+    }
+
+    public Task OnLoadAsync(CancellationToken cancellationToken = default)
+    {
+        int totalSlotsInjected = 0;
+
+        foreach (var def in _registrar.RegisteredDefinitions)
+        {
+            totalSlotsInjected += InjectSlotCompatibility(new MongoId(def.Id), new MongoId(def.CloneFromTpl));
+
+            if (def.Acquisition.LootSpawn.Enabled && def.Acquisition.LootSpawn.RelativeProbability > 0)
+            {
+                RegisterLootSpawns(def.Id, def.CloneFromTpl, def.Acquisition.LootSpawn);
+            }
+        }
+
+        _logger.Success($"[CustomItems] PostLoad 兼容完成：已为 {_registrar.RegisteredDefinitions.Count} 个独立物品注入 {totalSlotsInjected} 处原版及第三方 Mod（含 EpicsAIO）插槽兼容性。");
+        return Task.CompletedTask;
+    }
+
+    private int InjectSlotCompatibility(MongoId newId, MongoId cloneId)
+    {
+        int injected = 0;
+        foreach (var tpl in _templateTable.Items.Values)
+        {
+            var props = tpl.Properties;
+            if (props == null) continue;
+
+            injected += AddToSlotCollection(props.Slots, cloneId, newId);
+            injected += AddToSlotCollection(props.Cartridges, cloneId, newId);
+            injected += AddToSlotCollection(props.Chambers, cloneId, newId);
+            injected += AddToStackSlotCollection(props.StackSlots, cloneId, newId);
+
+            if (props.ConflictingItems != null && props.ConflictingItems.Contains(cloneId))
+                props.ConflictingItems.Add(newId);
+        }
+        return injected;
+    }
+
+    private static int AddToSlotCollection(IEnumerable<Slot>? slots, MongoId cloneId, MongoId newId)
+    {
+        if (slots == null) return 0;
+        int added = 0;
+        foreach (var slot in slots)
+        {
+            var filters = slot?.Properties?.Filters;
+            if (filters == null) continue;
+            foreach (var f in filters)
+            {
+                if (f?.Filter != null && f.Filter.Contains(cloneId) && f.Filter.Add(newId))
+                    added++;
+            }
+        }
+        return added;
+    }
+
+    private static int AddToStackSlotCollection(IEnumerable<StackSlot>? slots, MongoId cloneId, MongoId newId)
+    {
+        if (slots == null) return 0;
+        int added = 0;
+        foreach (var slot in slots)
+        {
+            var filters = slot?.Properties?.Filters;
+            if (filters == null) continue;
+            foreach (var f in filters)
+            {
+                if (f?.Filter != null && f.Filter.Contains(cloneId) && f.Filter.Add(newId))
+                    added++;
+            }
+        }
+        return added;
+    }
+
+    private void RegisterLootSpawns(string itemId, string cloneFromTpl, LootSpawnConfig cfg)
+    {
+        var locations = _locationTable.GetDictionary();
+        var targetMaps = cfg.Maps is { Count: > 0 }
+            ? new HashSet<string>(cfg.Maps, StringComparer.OrdinalIgnoreCase)
+            : null;
+
+        var newMongo = new MongoId(itemId);
+        var cloneMongo = new MongoId(cloneFromTpl);
+
+        foreach (var (mapName, location) in locations)
+        {
+            if (targetMaps != null && !targetMaps.Contains(mapName)) continue;
+            if (location?.StaticLoot == null) continue;
+
+            try
+            {
+                var staticLoot = location.StaticLoot.Value;
+                if (staticLoot == null) continue;
+                foreach (var container in staticLoot.Values)
+                {
+                    if (container?.ItemDistribution == null) continue;
+                    var cloneEntry = container.ItemDistribution.FirstOrDefault(d => d.Tpl == cloneMongo);
+                    if (cloneEntry == null) continue;
+                    if (container.ItemDistribution.Any(d => d.Tpl == newMongo)) continue;
+
+                    var prob = Math.Max(1, (int)Math.Round((cloneEntry.RelativeProbability ?? 1) * cfg.RelativeProbability));
+                    var updated = container.ItemDistribution.ToList();
+                    updated.Add(new ItemDistribution
+                    {
+                        Tpl = newMongo,
+                        RelativeProbability = prob
+                    });
+                    container.ItemDistribution = updated;
+                }
+            }
+            catch { }
+        }
+    }
+}

@@ -1,0 +1,88 @@
+{
+  "SchemaVersion": 1,
+  "Enabled": true,
+  "Id": "696900010000000000000001",
+  "InternalName": "cif_tactical_cms_kit",
+  "CloneFromTpl": "5d02778e86f774203e7dedbe",
+  "ParentId": "",
+  "Category": "surgery",
+  "HandbookParentId": "",
+  "BackgroundColor": "green",
+  "Locales": {
+    "ch": {
+      "Name": "战地高级手术包 (示例)",
+      "ShortName": "高级CMS",
+      "Description": "由 Custom Items Framework 创建的独立手术包示例：复用原版 CMS 动画与模型，拥有独立 ID、6 次使用次数、10 秒快速手术与更低血量惩罚。"
+    },
+    "en": {
+      "Name": "Tactical Field CMS Kit (Sample)",
+      "ShortName": "TacCMS",
+      "Description": "Independent custom surgery kit sample created by Custom Items Framework."
+    }
+  },
+  "CustomIconPath": "",
+  "Properties": {
+    "Weight": 0.35,
+    "Width": 2,
+    "Height": 1,
+    "StackMaxSize": 1,
+    "HandbookPrice": 48000,
+    "FleaPrice": 62000,
+    "MedUseTime": 10.0,
+    "MaxHpResource": 6,
+    "ItemSound": "med_medkit"
+  },
+  "Effects": {
+    "OverrideEffects": true,
+    "EnergyDelta": null,
+    "HydrationDelta": -5,
+    "DamageEffects": {
+      "DestroyedPart": {
+        "Enabled": true,
+        "Delay": 0,
+        "Duration": 0,
+        "FadeOut": 0,
+        "HealthPenaltyMin": 15,
+        "HealthPenaltyMax": 25
+      },
+      "Fracture": {
+        "Enabled": true,
+        "Delay": 0,
+        "Duration": 0,
+        "FadeOut": 0
+      }
+    },
+    "StimulatorBuffGroup": "",
+    "CustomBuffs": []
+  },
+  "Models": {
+    "AnimationReferenceTpl": "5d02778e86f774203e7dedbe"
+  },
+  "Audio": {
+    "Mode": "Vanilla",
+    "MuteVanillaUseSound": false,
+    "Clips": []
+  },
+  "Acquisition": {
+    "CanSellOnRagfair": true,
+    "CanRequireOnRagfair": true,
+    "TraderOffers": [
+      {
+        "Enabled": true,
+        "TraderId": "696900000000000000000001",
+        "LoyaltyLevel": 1,
+        "Price": 48000,
+        "CurrencyTpl": "5449016a4bdc2d6f028b456f",
+        "StockCount": 10,
+        "UnlimitedCount": false,
+        "BuyRestrictionMax": 3,
+        "UnlockQuestId": ""
+      }
+    ],
+    "LootSpawn": {
+      "Enabled": true,
+      "RelativeProbability": 0.35,
+      "Maps": []
+    }
+  }
+}
