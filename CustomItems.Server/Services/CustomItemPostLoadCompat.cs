@@ -6,6 +6,7 @@ using SPTarkov.Server.Core.DI;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
+using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 
 namespace CustomItems.Server.Services;
@@ -14,21 +15,24 @@ namespace CustomItems.Server.Services;
 /// Stage 2A (OnLoadOrder.TraderRegistration + 10): Runs right AFTER AkameKagaTraderRegistrar
 /// and BEFORE RagfairCallbacks, so AkameKaga's assort is populated before Flea Market offers generate.
 /// </summary>
-[Injectable(TypePriority = OnLoadOrder.TraderRegistration + 10)]
+[Injectable(TypePriority = OnLoadOrder.TraderRegistration + 1)]
 public sealed class CustomItemTraderAssortLoader : IOnLoad
 {
     private readonly ISptLogger<CustomItemTraderAssortLoader> _logger;
     private readonly CustomItemRegistrar _registrar;
     private readonly TradersTable _tradersTable;
+    private readonly RagfairConfig _ragfairConfig;
 
     public CustomItemTraderAssortLoader(
         ISptLogger<CustomItemTraderAssortLoader> logger,
         CustomItemRegistrar registrar,
-        TradersTable tradersTable)
+        TradersTable tradersTable,
+        RagfairConfig ragfairConfig)
     {
         _logger = logger;
         _registrar = registrar;
         _tradersTable = tradersTable;
+        _ragfairConfig = ragfairConfig;
     }
 
     public Task OnLoadAsync(CancellationToken cancellationToken = default)
@@ -42,6 +46,14 @@ public sealed class CustomItemTraderAssortLoader : IOnLoad
                     totalOffersAdded++;
             }
         }
+
+        // Prevent SPT RagfairOfferGenerator from spamming "no assort found" for custom trader AkameKaga.
+        // Items with CanSellOnRagfair=true still appear on Flea Market via dynamic offers and in AkameKaga's shop directly.
+        var akameId = new MongoId(AkameKagaTraderRegistrar.AkameKagaTraderId);
+        _ragfairConfig.Traders ??= new Dictionary<MongoId, bool>();
+        _ragfairConfig.Traders[akameId] = false;
+        if (_tradersTable.TryGetValue(akameId, out var akame) && akame.Base != null)
+            akame.Base.RefreshTraderRagfairOffers = false;
 
         _logger.Success($"[CustomItems] 商人上架完成：已为独立商人 AkameKaga 及原版商人上架 {totalOffersAdded} 条商品。");
         return Task.CompletedTask;

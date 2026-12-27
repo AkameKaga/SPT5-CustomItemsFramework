@@ -93,7 +93,7 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
                 GridHeight = 120,
                 Medic = false,
                 NextResupply = nextResupply,
-                RefreshTraderRagfairOffers = true,
+                RefreshTraderRagfairOffers = false,
                 IsAvailableInPVE = true,
                 ProhibitedItemsSellModifier = 0,
                 Repair = new TraderRepair
@@ -170,7 +170,7 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
             }
 
             _ragfairConfig.Traders ??= new Dictionary<MongoId, bool>();
-            _ragfairConfig.Traders[traderId] = true;
+            _ragfairConfig.Traders[traderId] = false;
 
             foreach (var (lang, lazyLocale) in _localeTable.Global)
             {
