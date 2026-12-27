@@ -2,13 +2,13 @@
 
 An independent, extensible custom items framework and native desktop item maker for **SPT 5.0.0 (.NET 10.0)**, **EFT 1.3.5.1 (IL2CPP / Unity 6000.5.7f1)**, and **Project Fika 3.0.0**.
 
-面向 **SPT 5.0.0**、**EFT 1.3.5.1 (IL2CPP)** 与 **Project Fika 3.0.0** 的独立物品创建、管理与分享框架，自带原生深色桌面端 **《独立物品制作器.exe》**。
+面向 **SPT 5.0.0**、**EFT 1.3.5.1 (IL2CPP)** 与 **Project Fika 3.0.0** 的独立物品创建、管理与分享框架，自带原生深色桌面端 **《CustomItemsMaker.exe (独立物品制作器.exe)》**。
 
 ---
 
 ## Core Features / 核心特性
 
-- **Native Desktop Item Maker (`独立物品制作器.exe`)**
+- **Native Desktop Item Maker (`CustomItemsMaker.exe (独立物品制作器.exe)`)**
   - Pure offline WPF dark-themed desktop application (no browser or local web server required).
   - Searchable catalog of **2,400+ vanilla items** with automatic Tarkov Wiki icon previews — no manual 24-char MongoId lookup.
   - Dynamic property panels per category:
@@ -40,7 +40,7 @@ An independent, extensible custom items framework and native desktop item maker 
 - `CustomItems.Server` — SPT 5.0 server registration (items, containers, `AkameKaga` trader, HTTP asset sync)
 - `CustomItems.Client` — BepInEx 6 IL2CPP client plugin (multi-stage audio, instance-level 3D model swap, asset sync)
 - `CustomItems.Fika` — Project Fika 3.0.0 co-op compatibility plugin
-- `CustomItems.Editor` — Native offline desktop GUI (`独立物品制作器.exe`)
+- `CustomItems.Editor` — Native offline desktop GUI (`CustomItemsMaker.exe (独立物品制作器.exe)`)
 - `Samples/` — 5 clean open-source samples covering every major category (Beast Injector, Tactical CMS Kit, Tactical Energy Drink, Tactical Custom Foregrip, Tactical Custom Case) + `AkameKaga` avatar
 - `deploy.ps1` — One-click build & deploy script for SPT 5.0
 
@@ -54,4 +54,4 @@ Licensed under **[MITNC-1.0 (MIT + No Claude License)](LICENSE)** — permissive
 
 ---
 
-![Footer](docs/footer_art.jpg)
+![Footer](Docs/footer_art.jpg)
