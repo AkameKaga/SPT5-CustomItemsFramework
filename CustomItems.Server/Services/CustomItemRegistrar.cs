@@ -279,12 +279,13 @@ public sealed class CustomItemRegistrar : IOnLoad
             props.Grids = grids;
         }
 
-        if (grids[0].Properties != null)
+        var firstGridProps = grids[0].Properties;
+        if (firstGridProps != null)
         {
             if (cfg.ContainerCellsH.HasValue && cfg.ContainerCellsH.Value > 0)
-                grids[0].Properties.CellsH = cfg.ContainerCellsH.Value;
+                firstGridProps.CellsH = cfg.ContainerCellsH.Value;
             if (cfg.ContainerCellsV.HasValue && cfg.ContainerCellsV.Value > 0)
-                grids[0].Properties.CellsV = cfg.ContainerCellsV.Value;
+                firstGridProps.CellsV = cfg.ContainerCellsV.Value;
         }
 
         foreach (var grid in grids)
@@ -293,14 +294,33 @@ public sealed class CustomItemRegistrar : IOnLoad
 
             if (mode.Equals("Unrestricted", StringComparison.OrdinalIgnoreCase))
             {
-                grid.Properties.Filters = new List<GridFilter>
+                if (cfg.ContainerAllowNesting)
                 {
-                    new()
+                    // In EFT, an empty Filters list (filters: []) means NO restrictions (same as Stash & Sorting Table).
+                    // A GridFilter with an empty Filter HashSet means "whitelist empty = allow NOTHING"!
+                    grid.Properties.Filters = new List<GridFilter>();
+                }
+                else
+                {
+                    var excluded = new HashSet<MongoId>();
+                    if (grid.Properties.Filters != null)
                     {
-                        Filter = new HashSet<MongoId>(),
-                        ExcludedFilter = new HashSet<MongoId>()
+                        foreach (var f in grid.Properties.Filters)
+                        {
+                            if (f.ExcludedFilter == null) continue;
+                            foreach (var ex in f.ExcludedFilter) excluded.Add(ex);
+                        }
                     }
-                };
+
+                    grid.Properties.Filters = new List<GridFilter>
+                    {
+                        new()
+                        {
+                            Filter = new HashSet<MongoId> { new MongoId("54009119af1c881c07000029") }, // Root Item base class
+                            ExcludedFilter = excluded
+                        }
+                    };
+                }
             }
             else if (mode.Equals("Custom", StringComparison.OrdinalIgnoreCase))
             {
@@ -321,14 +341,16 @@ public sealed class CustomItemRegistrar : IOnLoad
                     }
                 }
 
-                grid.Properties.Filters = new List<GridFilter>
-                {
-                    new()
+                grid.Properties.Filters = allowed.Count == 0 && cfg.ContainerAllowNesting
+                    ? new List<GridFilter>()
+                    : new List<GridFilter>
                     {
-                        Filter = allowed,
-                        ExcludedFilter = excluded
-                    }
-                };
+                        new()
+                        {
+                            Filter = allowed,
+                            ExcludedFilter = excluded
+                        }
+                    };
             }
             else if (cfg.ContainerAllowNesting && grid.Properties.Filters != null)
             {

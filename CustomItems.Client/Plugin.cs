@@ -12,7 +12,7 @@ public sealed class CustomItemsClientPlugin : BasePlugin
 {
     public const string PluginGuid = "com.akamekaga.customitems.framework";
     public const string PluginName = "Custom Items Framework Client";
-    public const string PluginVersion = "1.0.1";
+    public const string PluginVersion = "1.0.2";
 
     public static ManualLogSource? LoggerInstance { get; private set; }
     public static AssetSyncManager? Sync { get; private set; }
