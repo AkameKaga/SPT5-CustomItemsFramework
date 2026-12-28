@@ -14,8 +14,12 @@ public sealed class LocalModStore
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         WriteIndented = true,
-        PropertyNameCaseInsensitive = true
+        PropertyNameCaseInsensitive = true,
+        AllowTrailingCommas = true,
+        ReadCommentHandling = JsonCommentHandling.Skip
     };
+
+    public List<string> LastLoadErrors { get; } = new();
 
     public string SptRoot { get; }
     public string ModRoot { get; }
@@ -35,7 +39,7 @@ public sealed class LocalModStore
     {
         Directory.CreateDirectory(ConfigDir);
         Directory.CreateDirectory(ItemsDir);
-        foreach (var cat in new[] { "medical", "surgery", "injectors", "drugs", "food", "drinks", "weapon_mods", "ammo", "containers", "tactical", "other" })
+        foreach (var cat in new[] { "medical", "surgery", "injectors", "drugs", "food", "drinks", "weapon_mods", "ammo", "containers", "armor", "tactical", "other" })
             Directory.CreateDirectory(Path.Combine(ItemsDir, cat));
         foreach (var sub in new[] { "icons", "audio", "models", "textures", "trader" })
             Directory.CreateDirectory(Path.Combine(AssetsDir, sub));
@@ -53,6 +57,11 @@ public sealed class LocalModStore
                 if (!loaded.Any(c => c.Key.Equals("containers", StringComparison.OrdinalIgnoreCase)))
                 {
                     loaded.Add(new CategoryDefinition { Key = "containers", DisplayName = "容器 / 箱子 / 背包", DefaultCloneTpl = "59fb042886f7746c5005a7b2" });
+                    File.WriteAllText(path, JsonSerializer.Serialize(loaded, JsonOpts));
+                }
+                if (!loaded.Any(c => c.Key.Equals("armor", StringComparison.OrdinalIgnoreCase)))
+                {
+                    loaded.Add(new CategoryDefinition { Key = "armor", DisplayName = "头盔 / 护甲 / 防弹插板", DefaultCloneTpl = "5aa7e276e5b5b000171d0647" });
                     File.WriteAllText(path, JsonSerializer.Serialize(loaded, JsonOpts));
                 }
                 return loaded;
@@ -75,19 +84,33 @@ public sealed class LocalModStore
     public List<CustomItemDefinition> LoadAllItems()
     {
         var list = new List<CustomItemDefinition>();
-        if (!Directory.Exists(ItemsDir)) return list;
+        LastLoadErrors.Clear();
+        if (!Directory.Exists(ItemsDir))
+        {
+            LastLoadErrors.Add($"items 目录不存在: {ItemsDir}");
+            return list;
+        }
         foreach (var f in Directory.EnumerateFiles(ItemsDir, "*.json", SearchOption.AllDirectories))
         {
             try
             {
-                var item = JsonSerializer.Deserialize<CustomItemDefinition>(File.ReadAllText(f), JsonOpts);
+                using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var sr = new StreamReader(fs, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                var item = JsonSerializer.Deserialize<CustomItemDefinition>(sr.ReadToEnd(), JsonOpts);
                 if (item != null && !string.IsNullOrWhiteSpace(item.Id))
                 {
                     item.Id = item.Id.Trim().ToLowerInvariant();
                     list.Add(item);
                 }
+                else
+                {
+                    LastLoadErrors.Add($"空或缺少 Id: {Path.GetFileName(f)}");
+                }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LastLoadErrors.Add($"{Path.GetFileName(f)}: {ex.GetType().Name}: {ex.Message}");
+            }
         }
         return list.OrderBy(i => i.Category).ThenBy(i => i.InternalName).ToList();
     }
@@ -293,7 +316,8 @@ public sealed class LocalModStore
         new() { Key = "drinks", DisplayName = "饮料", DefaultCloneTpl = "5448fee04bdc2dbc018b4567" },
         new() { Key = "weapon_mods", DisplayName = "枪械配件", DefaultCloneTpl = "55d4887d4bdc2d962f8b4570" },
         new() { Key = "ammo", DisplayName = "弹药 / 子弹", DefaultCloneTpl = "54527a984bdc2d4e668b4567" },
-        new() { Key = "containers", DisplayName = "容器 / 箱子 / 背包", DefaultCloneTpl = "59fb042886f7746c5005a7b2" }
+        new() { Key = "containers", DisplayName = "容器 / 箱子 / 背包", DefaultCloneTpl = "59fb042886f7746c5005a7b2" },
+        new() { Key = "armor", DisplayName = "头盔 / 护甲 / 防弹插板", DefaultCloneTpl = "5aa7e276e5b5b000171d0647" }
     };
 
     private static string Sanitize(string s) =>

@@ -80,6 +80,7 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <TextBlock x:Name="HeaderStatusText" Text="" Foreground="{StaticResource OkBrush}" FontSize="12" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                    <Button x:Name="BtnDiagLogs" Tag="loc:btn_logs" Click="OpenDiagnostics_Click" VerticalAlignment="Center" Height="28" Margin="0,0,8,0" Padding="12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
                     <Button Tag="loc:btn_open_mod" Click="OpenModFolder_Click" VerticalAlignment="Center" Height="28" Margin="0,0,8,0" Padding="12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
                     <Button Tag="loc:btn_reload" Click="ReloadAll_Click" VerticalAlignment="Center" Height="28" Margin="0,0,14,0" Padding="12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
                     <Border Width="1" Height="18" Background="#25303E" Margin="0,0,6,0" VerticalAlignment="Center"/>
@@ -342,6 +343,39 @@
                                             <WrapPanel x:Name="ContainerAllowedPanel"/>
                                         </Border>
                                     </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="CardArmorProps" Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Tag="loc:sec_armor_props" Style="{StaticResource SectionTitle}"/>
+                                    <UniformGrid Columns="4" Margin="0,0,0,10">
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_armor_cls" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtArmorClass"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_armor_mat" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CmbArmorMaterial"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_blindness" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtBlindness"/></StackPanel>
+                                        <StackPanel><TextBlock Tag="loc:lbl_deaf" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CmbDeafStrength"/></StackPanel>
+                                    </UniformGrid>
+                                    <UniformGrid Columns="3" Margin="0,0,0,14">
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_speed_pen" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtSpeedPenalty"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_mouse_pen" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtMousePenalty"/></StackPanel>
+                                        <StackPanel><TextBlock Tag="loc:lbl_ergo_pen" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtErgoPenalty"/></StackPanel>
+                                    </UniformGrid>
+
+                                    <Border Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="6" Padding="12">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,8">
+                                                <TextBlock Tag="loc:sec_armor_inserts" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center"/>
+                                                <Button Tag="loc:btn_apply_uniform_insert" Click="ApplyUniformInserts_Click" HorizontalAlignment="Right" Padding="10,4"/>
+                                            </DockPanel>
+                                            <TextBlock Tag="loc:lbl_insert_hint" Foreground="{StaticResource MutedBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                            <UniformGrid Columns="3" Margin="0,0,0,10">
+                                                <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_ins_uni_cls" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtInsUniClass"/></StackPanel>
+                                                <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_ins_uni_dur" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtInsUniDur"/></StackPanel>
+                                                <StackPanel><TextBlock Tag="loc:lbl_ins_uni_mat" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CmbInsUniMaterial"/></StackPanel>
+                                            </UniformGrid>
+                                            <StackPanel x:Name="ArmorInsertsPanel"/>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Border>
                         </StackPanel>

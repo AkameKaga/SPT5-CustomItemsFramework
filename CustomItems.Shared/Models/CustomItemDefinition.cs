@@ -155,6 +155,44 @@ public sealed class ItemPropertiesConfig
     public List<string> ContainerAllowedParents { get; set; } = new();
     /// <summary>是否允许套娃（清除 ExcludedFilter 限制）</summary>
     public bool ContainerAllowNesting { get; set; } = false;
+
+    // 护甲 / 头盔 / 防弹插板专属属性 (Armor / Helmets / Face Covers / Plates)
+    /// <summary>护甲等级 (0-10)；null 表示沿用克隆源</summary>
+    public int? ArmorClass { get; set; }
+    /// <summary>防弹材质 (Aramid / UHMWPE / Combined / Titan / Aluminium / Ceramic / ArmouredSteel / Glass)</summary>
+    public string ArmorMaterial { get; set; } = string.Empty;
+    /// <summary>移速惩罚% (speedPenaltyPercent，如 -2)</summary>
+    public double? SpeedPenaltyPercent { get; set; }
+    /// <summary>转向速度惩罚% (mousePenalty，如 -4)</summary>
+    public double? MousePenalty { get; set; }
+    /// <summary>人机工效惩罚 (weaponErgonomicPenalty，如 -4)</summary>
+    public double? WeaponErgonomicPenalty { get; set; }
+    /// <summary>防致盲 / 闪光保护 (BlindnessProtection, 0-1)</summary>
+    public double? BlindnessProtection { get; set; }
+    /// <summary>隔音强度 (DeafStrength: None / Low / High；留空沿用克隆源)</summary>
+    public string DeafStrength { get; set; } = string.Empty;
+
+    /// <summary>内置软甲内衬统一等级（简单模式，未单独覆写的部位会使用此值）</summary>
+    public int? InsertUniformArmorClass { get; set; }
+    /// <summary>内置软甲内衬统一最大耐久（简单模式）</summary>
+    public int? InsertUniformMaxDurability { get; set; }
+    /// <summary>内置软甲内衬统一防弹材质（简单模式）</summary>
+    public string InsertUniformMaterial { get; set; } = string.Empty;
+
+    /// <summary>逐部位独立覆写的内置软甲内衬列表</summary>
+    public List<ArmorInsertOverride> ArmorInserts { get; set; } = new();
+}
+
+public sealed class ArmorInsertOverride
+{
+    /// <summary>槽位名，如 Soft_armor_front, Collar, Groin, Helmet_top, Helmet_back, Helmet_ears</summary>
+    public string SlotName { get; set; } = string.Empty;
+    /// <summary>该部位内衬护甲等级 (0-10)；null 表示使用统一值或继承原版</summary>
+    public int? ArmorClass { get; set; }
+    /// <summary>该部位内衬最大耐久；null 表示使用统一值或继承原版</summary>
+    public int? MaxDurability { get; set; }
+    /// <summary>该部位内衬材质；留空表示使用统一值或继承原版</summary>
+    public string ArmorMaterial { get; set; } = string.Empty;
 }
 
 public sealed class ItemEffectsConfig

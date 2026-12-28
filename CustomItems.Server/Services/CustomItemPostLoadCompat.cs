@@ -89,6 +89,23 @@ public sealed class CustomItemTraderAssortLoader : IOnLoad
             }
         });
 
+        // Attach cloned built-in armor inserts & default plates as child items so traders sell complete armor/helmets
+        if (_registrar.ClonedArmorChildren.TryGetValue(itemId, out var children))
+        {
+            foreach (var (slotName, plateTplId) in children)
+            {
+                if (!ItemValidator.IsValidMongoId(plateTplId)) continue;
+                var childHex = ItemValidator.ComputeSha256Hex($"{assortHex}_{slotName}_{plateTplId}")[..24];
+                trader.Assort.Items.Add(new Item
+                {
+                    Id = new MongoId(childHex),
+                    Template = new MongoId(plateTplId),
+                    ParentId = assortId,
+                    SlotId = slotName
+                });
+            }
+        }
+
         var currencyTpl = ItemValidator.IsValidMongoId(offer.CurrencyTpl)
             ? new MongoId(offer.CurrencyTpl)
             : new MongoId("5449016a4bdc2d6f028b456f");

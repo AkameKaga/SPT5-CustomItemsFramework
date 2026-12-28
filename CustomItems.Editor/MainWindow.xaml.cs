@@ -130,6 +130,52 @@ public partial class MainWindow : Window
         new("Custom", "自定义勾选兼容物品类别", "Custom Allowed Categories")
     };
 
+    private static readonly LabeledOption[] ArmorMaterials =
+    {
+        new("", "继承原版默认", "Inherit Vanilla"),
+        new("Aramid", "芳纶 (Aramid)", "Aramid"),
+        new("UHMWPE", "超高分子聚乙烯 (UHMWPE)", "UHMWPE"),
+        new("Combined", "复合材料 (Combined)", "Combined"),
+        new("Titan", "钛合金 (Titan)", "Titan"),
+        new("Aluminium", "铝合金 (Aluminium)", "Aluminium"),
+        new("Ceramic", "陶瓷 (Ceramic)", "Ceramic"),
+        new("ArmouredSteel", "装甲钢 (ArmouredSteel)", "ArmouredSteel"),
+        new("Glass", "防弹玻璃 (Glass)", "Glass")
+    };
+
+    private static readonly LabeledOption[] DeafStrengthOptions =
+    {
+        new("", "继承原版默认", "Inherit Vanilla"),
+        new("None", "无隔音 (None)", "None"),
+        new("Low", "轻度隔音 (Low)", "Low"),
+        new("High", "重度闷音 (High)", "High")
+    };
+
+    private static string TranslateArmorSlot(string slotName, bool isEn)
+    {
+        var k = slotName.ToLowerInvariant();
+        if (isEn) return slotName;
+        return k switch
+        {
+            "soft_armor_front" => $"前胸软甲 ({slotName})",
+            "soft_armor_back" => $"后背软甲 ({slotName})",
+            "soft_armor_left" => $"左侧软甲 ({slotName})",
+            "soft_armor_right" => $"右侧软甲 ({slotName})",
+            "collar" => $"护颈 ({slotName})",
+            "groin" => $"前护裆 ({slotName})",
+            "groin_back" => $"后护裆 ({slotName})",
+            "shoulder_l" => $"左护肩 ({slotName})",
+            "shoulder_r" => $"右护肩 ({slotName})",
+            "helmet_top" => $"头顶 ({slotName})",
+            "helmet_back" => $"后脑 ({slotName})",
+            "helmet_ears" => $"护耳 ({slotName})",
+            "helmet_jaw" => $"下颌 ({slotName})",
+            "helmet_eyes" => $"眼部 ({slotName})",
+            "helmet_nape" => $"颈后 ({slotName})",
+            _ => slotName
+        };
+    }
+
     private static readonly LabeledOption[] ContainerAllowedCategories =
     {
         new("5422acb9af1c889c16000029", "武器 (Weapons)", "Weapons"),
@@ -175,6 +221,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, (CheckBox En, TextBox Dur, TextBox Cost, TextBox PMin, TextBox PMax)> _dmgControls = new();
     private readonly Dictionary<string, CheckBox> _mapCheckboxes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, CheckBox> _containerCatCheckboxes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<(string SlotName, TextBox ClsBox, TextBox DurBox, ComboBox MatBox)> _armorInsertControls = new();
 
     // 3D Viewport orbit state
     private bool _dragging3D;
@@ -194,19 +241,32 @@ public partial class MainWindow : Window
         _iconCache = new VanillaIconCache(_store.ModRoot);
         _loc = new LocalizationManager(_store.ModRoot);
 
-        InitLanguageDropdown();
-        InitStaticDropdowns();
-        BuildDamageEffectRows();
-        BuildMapCheckboxes();
-        BuildContainerCategoryCheckboxes();
-        ApplyLocalizationToAll();
+        try
+        {
+            InitLanguageDropdown();
+            InitStaticDropdowns();
+            BuildDamageEffectRows();
+            BuildMapCheckboxes();
+            BuildContainerCategoryCheckboxes();
+            ApplyLocalizationToAll();
 
-        var tg = new Transform3DGroup();
-        tg.Children.Add(new RotateTransform3D(_rotY));
-        tg.Children.Add(new RotateTransform3D(_rotX));
-        ObjModelVisual.Transform = tg;
+            var tg = new Transform3DGroup();
+            tg.Children.Add(new RotateTransform3D(_rotY));
+            tg.Children.Add(new RotateTransform3D(_rotX));
+            ObjModelVisual.Transform = tg;
 
-        ReloadAll();
+            ReloadAll();
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "editor_error.log"),
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] CTOR {ex}\n\n");
+            }
+            catch { }
+            MessageBox.Show($"初始化失败:\n{ex.GetType().Name}: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
 
         Task.Run(() =>
         {
@@ -220,21 +280,49 @@ public partial class MainWindow : Window
                     RefreshCloneAndAnimCards();
                     RebuildTraderOffersPanel();
                 }
+
+                if (_catalog.TotalItemCount == 0 || !string.IsNullOrEmpty(_catalog.LastError) || _store.LastLoadErrors.Count > 0)
+                {
+                    BtnDiagLogs.BorderBrush = Brushes.IndianRed;
+                    BtnDiagLogs.Foreground = Brushes.LightSalmon;
+                }
+                else
+                {
+                    BtnDiagLogs.ClearValue(BorderBrushProperty);
+                    BtnDiagLogs.ClearValue(ForegroundProperty);
+                }
             });
         });
     }
 
     private static string ResolveSptRoot()
     {
-        var dir = AppContext.BaseDirectory.TrimEnd('\\', '/');
-        if (Directory.Exists(Path.Combine(dir, "SPT_Runtime"))) return dir;
-        var parent = Directory.GetParent(dir);
-        while (parent != null)
+        foreach (var start in new[] { AppContext.BaseDirectory, Environment.CurrentDirectory })
         {
-            if (Directory.Exists(Path.Combine(parent.FullName, "SPT_Runtime"))) return parent.FullName;
-            parent = parent.Parent;
+            if (string.IsNullOrWhiteSpace(start)) continue;
+            var dir = start.TrimEnd('\\', '/');
+            var cur = new DirectoryInfo(dir);
+            while (cur != null)
+            {
+                if (Directory.Exists(Path.Combine(cur.FullName, "SPT_Runtime", "SPT_Data", "database")) ||
+                    Directory.Exists(Path.Combine(cur.FullName, "SPT", "SPT_Data", "database")))
+                {
+                    return cur.FullName;
+                }
+                if (Directory.Exists(Path.Combine(cur.FullName, "SPT_Data", "database")))
+                {
+                    // If this folder is literally named SPT_Runtime or SPT, return its parent!
+                    if (cur.Name.Equals("SPT_Runtime", StringComparison.OrdinalIgnoreCase) ||
+                        cur.Name.Equals("SPT", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return cur.Parent?.FullName ?? cur.FullName;
+                    }
+                    return cur.FullName;
+                }
+                cur = cur.Parent;
+            }
         }
-        return Directory.Exists(@"F:\TaskForce141\SPT5.0\SPT_Runtime") ? @"F:\TaskForce141\SPT5.0" : dir;
+        return Directory.Exists(@"F:\TaskForce141\SPT5.0\SPT_Runtime") ? @"F:\TaskForce141\SPT5.0" : AppContext.BaseDirectory.TrimEnd('\\', '/');
     }
 
     private void InitStaticDropdowns()
@@ -243,6 +331,9 @@ public partial class MainWindow : Window
         CmbAudioMode.ItemsSource = AudioModes.Select(a => a.GetLabel(_isEnglish)).ToList();
         CmbContainerFilterMode.ItemsSource = ContainerFilterModes.Select(m => m.GetLabel(_isEnglish)).ToList();
         if (CmbContainerFilterMode.SelectedIndex < 0) CmbContainerFilterMode.SelectedIndex = 0;
+        CmbArmorMaterial.ItemsSource = ArmorMaterials.Select(m => m.GetLabel(_isEnglish)).ToList();
+        CmbInsUniMaterial.ItemsSource = ArmorMaterials.Select(m => m.GetLabel(_isEnglish)).ToList();
+        CmbDeafStrength.ItemsSource = DeafStrengthOptions.Select(d => d.GetLabel(_isEnglish)).ToList();
         CmbModelSlotSelect.ItemsSource = new[]
         {
             _isEnglish ? "First-Person Hands Model" : "第一人称手持模型 (FirstPerson)",
@@ -508,6 +599,22 @@ public partial class MainWindow : Window
             chk.IsChecked = allowedSet.Contains(pid);
         UpdateContainerFilterBoxVisibility();
 
+        // Armor / Helmet / Plate props
+        TxtArmorClass.Text = p.ArmorClass?.ToString() ?? "";
+        int amMatIdx = Array.FindIndex(ArmorMaterials, m => m.Key.Equals(p.ArmorMaterial, StringComparison.OrdinalIgnoreCase));
+        CmbArmorMaterial.SelectedIndex = amMatIdx >= 0 ? amMatIdx : 0;
+        TxtBlindness.Text = p.BlindnessProtection?.ToString(CultureInfo.InvariantCulture) ?? "";
+        int deafIdx = Array.FindIndex(DeafStrengthOptions, d => d.Key.Equals(p.DeafStrength, StringComparison.OrdinalIgnoreCase));
+        CmbDeafStrength.SelectedIndex = deafIdx >= 0 ? deafIdx : 0;
+        TxtSpeedPenalty.Text = p.SpeedPenaltyPercent?.ToString(CultureInfo.InvariantCulture) ?? "";
+        TxtMousePenalty.Text = p.MousePenalty?.ToString(CultureInfo.InvariantCulture) ?? "";
+        TxtErgoPenalty.Text = p.WeaponErgonomicPenalty?.ToString(CultureInfo.InvariantCulture) ?? "";
+        TxtInsUniClass.Text = p.InsertUniformArmorClass?.ToString() ?? "";
+        TxtInsUniDur.Text = p.InsertUniformMaxDurability?.ToString() ?? "";
+        int uniMatIdx = Array.FindIndex(ArmorMaterials, m => m.Key.Equals(p.InsertUniformMaterial, StringComparison.OrdinalIgnoreCase));
+        CmbInsUniMaterial.SelectedIndex = uniMatIdx >= 0 ? uniMatIdx : 0;
+        RebuildArmorInsertsPanel();
+
         ChkOverrideEffects.IsChecked = c.Effects.OverrideEffects;
         TxtEnergy.Text = c.Effects.EnergyDelta?.ToString(CultureInfo.InvariantCulture) ?? "";
         TxtHydration.Text = c.Effects.HydrationDelta?.ToString(CultureInfo.InvariantCulture) ?? "";
@@ -571,6 +678,8 @@ public partial class MainWindow : Window
         ImgAnimRefIcon.Source = _iconCache.GetCachedImmediate(effectiveAnimTpl);
         if (ImgAnimRefIcon.Source == null)
             _iconCache.RequestIconAsync(effectiveAnimTpl, img => { if (img != null) ImgAnimRefIcon.Source = img; });
+
+        if (_current != null) RebuildArmorInsertsPanel();
     }
 
     private string GetSelectedCategoryKey()
@@ -589,17 +698,127 @@ public partial class MainWindow : Window
         bool isWeaponMod = cat is "weapon_mods";
         bool isAmmo = cat is "ammo";
         bool isContainer = cat is "containers";
+        bool isArmor = cat is "armor";
 
         CardMedProps.Visibility = isMed ? Visibility.Visible : Visibility.Collapsed;
         CardFoodProps.Visibility = isFood ? Visibility.Visible : Visibility.Collapsed;
         CardWeaponModProps.Visibility = isWeaponMod ? Visibility.Visible : Visibility.Collapsed;
         CardAmmoProps.Visibility = isAmmo ? Visibility.Visible : Visibility.Collapsed;
         CardContainerProps.Visibility = isContainer ? Visibility.Visible : Visibility.Collapsed;
+        CardArmorProps.Visibility = isArmor ? Visibility.Visible : Visibility.Collapsed;
 
         // Effects tab is mainly for meds/food/drinks; keep visible for all but highlight appropriately
-        TabEffects.Visibility = (isWeaponMod || isAmmo || isContainer) ? Visibility.Collapsed : Visibility.Visible;
+        TabEffects.Visibility = (isWeaponMod || isAmmo || isContainer || isArmor) ? Visibility.Collapsed : Visibility.Visible;
         if (TabEffects.Visibility == Visibility.Collapsed && MainTabs.SelectedItem == TabEffects)
             MainTabs.SelectedItem = TabProps;
+    }
+
+    private void RebuildArmorInsertsPanel()
+    {
+        ArmorInsertsPanel.Children.Clear();
+        _armorInsertControls.Clear();
+        if (_current == null) return;
+
+        var lockedSlots = _catalog.GetLockedArmorInserts(_selectedCloneTpl);
+        var savedMap = (_current.Properties.ArmorInserts ?? new())
+            .Where(x => !string.IsNullOrWhiteSpace(x.SlotName))
+            .ToDictionary(x => x.SlotName.Trim(), StringComparer.OrdinalIgnoreCase);
+
+        if (lockedSlots.Count == 0 && savedMap.Count == 0)
+        {
+            ArmorInsertsPanel.Children.Add(new TextBlock
+            {
+                Text = _isEnglish
+                    ? "No locked built-in inserts detected on this clone source (use Base Armor properties above)."
+                    : "该克隆源没有锁定的内置软甲内衬（可能是独立插板或一体式护目镜，直接修改上方本体属性即可）。",
+                Foreground = (Brush)FindResource("MutedBrush"),
+                FontSize = 11.5,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 4, 0, 0)
+            });
+            return;
+        }
+
+        // Union of catalog locked slots + any saved overrides
+        var orderedNames = new List<string>();
+        var defaultsBySlot = new Dictionary<string, VanillaArmorInsertInfo>(StringComparer.OrdinalIgnoreCase);
+        foreach (var info in lockedSlots)
+        {
+            orderedNames.Add(info.SlotName);
+            defaultsBySlot[info.SlotName] = info;
+        }
+        foreach (var key in savedMap.Keys)
+        {
+            if (!defaultsBySlot.ContainsKey(key)) orderedNames.Add(key);
+        }
+
+        foreach (var slotName in orderedNames)
+        {
+            savedMap.TryGetValue(slotName, out var ov);
+            defaultsBySlot.TryGetValue(slotName, out var defInfo);
+
+            var grid = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(240) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var labelText = TranslateArmorSlot(slotName, _isEnglish);
+            if (defInfo != null && defInfo.ArmorClass > 0)
+                labelText += _isEnglish ? $" [Base: L{defInfo.ArmorClass}/{defInfo.MaxDurability}]" : $" [原版:{defInfo.ArmorClass}级/{defInfo.MaxDurability}]";
+
+            var tbLabel = new TextBlock
+            {
+                Text = labelText,
+                Foreground = (Brush)FindResource("TextBrush"),
+                FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            Grid.SetColumn(tbLabel, 0);
+
+            var clsBox = new TextBox
+            {
+                Text = ov?.ArmorClass?.ToString() ?? "",
+                ToolTip = _isEnglish ? "Class (0-10)" : "护甲等级 (0-10，留空使用统一值或原版)",
+                Margin = new Thickness(6, 0, 6, 0)
+            };
+            Grid.SetColumn(clsBox, 1);
+
+            var durBox = new TextBox
+            {
+                Text = ov?.MaxDurability?.ToString() ?? "",
+                ToolTip = _isEnglish ? "Max Durability" : "最大耐久（留空使用统一值或原版）",
+                Margin = new Thickness(0, 0, 6, 0)
+            };
+            Grid.SetColumn(durBox, 2);
+
+            var matBox = new ComboBox
+            {
+                ItemsSource = ArmorMaterials.Select(m => m.GetLabel(_isEnglish)).ToList()
+            };
+            int mIdx = Array.FindIndex(ArmorMaterials, m => m.Key.Equals(ov?.ArmorMaterial ?? "", StringComparison.OrdinalIgnoreCase));
+            matBox.SelectedIndex = mIdx >= 0 ? mIdx : 0;
+            Grid.SetColumn(matBox, 3);
+
+            grid.Children.Add(tbLabel);
+            grid.Children.Add(clsBox);
+            grid.Children.Add(durBox);
+            grid.Children.Add(matBox);
+
+            ArmorInsertsPanel.Children.Add(grid);
+            _armorInsertControls.Add((slotName, clsBox, durBox, matBox));
+        }
+    }
+
+    private void ApplyUniformInserts_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var (_, clsBox, durBox, matBox) in _armorInsertControls)
+        {
+            if (!string.IsNullOrWhiteSpace(TxtInsUniClass.Text)) clsBox.Text = TxtInsUniClass.Text.Trim();
+            if (!string.IsNullOrWhiteSpace(TxtInsUniDur.Text)) durBox.Text = TxtInsUniDur.Text.Trim();
+            if (CmbInsUniMaterial.SelectedIndex > 0) matBox.SelectedIndex = CmbInsUniMaterial.SelectedIndex;
+        }
     }
 
     private void UpdateContainerFilterBoxVisibility()
@@ -1007,6 +1226,45 @@ public partial class MainWindow : Window
             : "Inherit";
         c.Properties.ContainerAllowedParents = _containerCatCheckboxes.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key).ToList();
 
+        // Armor / Helmet / Plate props
+        c.Properties.ArmorClass = ParseNullableInt(TxtArmorClass.Text);
+        c.Properties.ArmorMaterial = CmbArmorMaterial.SelectedIndex >= 0 && CmbArmorMaterial.SelectedIndex < ArmorMaterials.Length
+            ? ArmorMaterials[CmbArmorMaterial.SelectedIndex].Key
+            : "";
+        c.Properties.BlindnessProtection = ParseNullableD(TxtBlindness.Text);
+        c.Properties.DeafStrength = CmbDeafStrength.SelectedIndex >= 0 && CmbDeafStrength.SelectedIndex < DeafStrengthOptions.Length
+            ? DeafStrengthOptions[CmbDeafStrength.SelectedIndex].Key
+            : "";
+        c.Properties.SpeedPenaltyPercent = ParseNullableD(TxtSpeedPenalty.Text);
+        c.Properties.MousePenalty = ParseNullableD(TxtMousePenalty.Text);
+        c.Properties.WeaponErgonomicPenalty = ParseNullableD(TxtErgoPenalty.Text);
+        c.Properties.InsertUniformArmorClass = ParseNullableInt(TxtInsUniClass.Text);
+        c.Properties.InsertUniformMaxDurability = ParseNullableInt(TxtInsUniDur.Text);
+        c.Properties.InsertUniformMaterial = CmbInsUniMaterial.SelectedIndex >= 0 && CmbInsUniMaterial.SelectedIndex < ArmorMaterials.Length
+            ? ArmorMaterials[CmbInsUniMaterial.SelectedIndex].Key
+            : "";
+
+        var list = new List<ArmorInsertOverride>();
+        foreach (var (slotName, clsBox, durBox, matBox) in _armorInsertControls)
+        {
+            int? icls = ParseNullableInt(clsBox.Text);
+            int? idur = ParseNullableInt(durBox.Text);
+            string imat = matBox.SelectedIndex >= 0 && matBox.SelectedIndex < ArmorMaterials.Length
+                ? ArmorMaterials[matBox.SelectedIndex].Key
+                : "";
+            if (icls.HasValue || idur.HasValue || !string.IsNullOrWhiteSpace(imat))
+            {
+                list.Add(new ArmorInsertOverride
+                {
+                    SlotName = slotName,
+                    ArmorClass = icls,
+                    MaxDurability = idur,
+                    ArmorMaterial = imat
+                });
+            }
+        }
+        c.Properties.ArmorInserts = list;
+
         c.Effects.OverrideEffects = ChkOverrideEffects.IsChecked == true;
         c.Effects.EnergyDelta = ParseNullableD(TxtEnergy.Text);
         c.Effects.HydrationDelta = ParseNullableD(TxtHydration.Text);
@@ -1286,6 +1544,12 @@ public partial class MainWindow : Window
     private void OpenModFolder_Click(object sender, RoutedEventArgs e)
     {
         try { Process.Start(new ProcessStartInfo("explorer.exe", _store.ModRoot) { UseShellExecute = true }); } catch { }
+    }
+
+    private void OpenDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        var win = new DiagnosticWindow(_store, _catalog, _isEnglish) { Owner = this };
+        win.ShowDialog();
     }
 
     private void Viewport_MouseDown(object sender, MouseButtonEventArgs e) { _dragging3D = true; _lastMouse3D = e.GetPosition(ObjViewport); ((UIElement)sender).CaptureMouse(); }

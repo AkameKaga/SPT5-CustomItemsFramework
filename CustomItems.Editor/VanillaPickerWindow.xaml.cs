@@ -28,13 +28,14 @@ public partial class VanillaPickerWindow : Window
 {
     private static readonly (string Key, string LabelCh, string LabelEn)[] Groups =
     {
-        ("supported", "全部支持类别（配件/弹药/医疗/饮食/容器）", "All Supported"),
+        ("supported", "全部支持类别（配件/弹药/医疗/饮食/容器/头甲）", "All Supported"),
         ("weapon_mods", "枪械配件（弹匣/握把/枪口/瞄具等）", "Weapon Mods"),
         ("ammo", "弹药 / 子弹", "Ammo"),
         ("medical", "医疗用品 / 针剂 / 手术包", "Medical"),
         ("food", "食物", "Food"),
         ("drinks", "饮料", "Drinks"),
-        ("containers", "容器 / 箱子 / 背包 / 安全箱", "Containers / Backpacks / Cases")
+        ("containers", "容器 / 箱子 / 背包 / 安全箱", "Containers / Backpacks / Cases"),
+        ("armor", "头盔 / 护甲 / 面罩 / 防弹插板", "Armor / Helmets / Plates")
     };
 
     private readonly OfflineCatalog _catalog;
@@ -98,6 +99,7 @@ public partial class VanillaPickerWindow : Window
         "food" => _isEnglish ? "Food" : "食物",
         "drinks" => _isEnglish ? "Drink" : "饮料",
         "containers" => _isEnglish ? "Container" : "容器",
+        "armor" => _isEnglish ? "Armor / Helmet" : "头甲 / 插板",
         _ => _isEnglish ? "Other" : "其他"
     };
 

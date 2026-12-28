@@ -3,6 +3,8 @@ using System.Text.Json;
 
 namespace CustomItems.Editor;
 
+public sealed record VanillaArmorInsertInfo(string SlotName, string PlateTpl, int ArmorClass, int MaxDurability, string ArmorMaterial);
+
 public sealed record OfflineVanillaItem(
     string Id,
     string NameCh,
@@ -10,7 +12,7 @@ public sealed record OfflineVanillaItem(
     string ShortNameCh,
     string ShortNameEn,
     string ParentId,
-    string GroupKey, // medical | food | drinks | weapon_mods | ammo | other
+    string GroupKey, // medical | food | drinks | weapon_mods | ammo | containers | armor | other
     string PrefabPath,
     string UsePrefabPath);
 
@@ -34,19 +36,74 @@ public sealed class OfflineCatalog
     private const string NodeLockableContainer = "5671435f4bdc2d96058b4569";
     private const string NodeBackpack = "5448e53e4bdc2d60728b4567";
     private const string NodeVest = "5448e5284bdc2dcb718b4567";
+    private const string NodeArmor = "5448e54d4bdc2dcc718b4568";
+    private const string NodeHeadwear = "5a341c4086f77401f2541505";
+    private const string NodeFaceCover = "5a341c4686f7746901558155";
+    private const string NodeArmorPlate = "644120aa86f7745785564044";
+    private const string NodeArmorPlate2 = "6ae86bbbcaa9da06590fca6d";
+    private const string NodeBuiltInInserts = "65649eb40bf0ed77b8044453";
 
-    private readonly string _sptDataDir;
+    private readonly string _sptRoot;
+    private string _sptDataDir;
     private readonly object _loadLock = new();
     private bool _loaded;
 
+    public string ResolvedDatabaseDir => _sptDataDir;
+    public string LastError { get; private set; } = string.Empty;
+    public int TotalItemCount { get { EnsureLoaded(); return _items.Count; } }
+
     private List<OfflineVanillaItem> _items = new();
     private Dictionary<string, OfflineVanillaItem> _itemsById = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, List<VanillaArmorInsertInfo>> _lockedInsertsByItem = new(StringComparer.OrdinalIgnoreCase);
     private List<OfflineTrader> _traders = new();
     private List<string> _buffs = new();
 
+    public List<VanillaArmorInsertInfo> GetLockedArmorInserts(string? tplId)
+    {
+        if (string.IsNullOrWhiteSpace(tplId)) return new();
+        EnsureLoaded();
+        return _lockedInsertsByItem.TryGetValue(tplId.Trim(), out var list) ? list : new();
+    }
+
+    private static readonly JsonDocumentOptions DocOpts = new()
+    {
+        AllowTrailingCommas = true,
+        CommentHandling = JsonCommentHandling.Skip
+    };
+
+    private static readonly JsonSerializerOptions DictOpts = new()
+    {
+        AllowTrailingCommas = true,
+        ReadCommentHandling = JsonCommentHandling.Skip
+    };
+
     public OfflineCatalog(string sptRoot)
     {
-        _sptDataDir = Path.Combine(sptRoot, "SPT_Runtime", "SPT_Data", "database");
+        _sptRoot = sptRoot;
+        _sptDataDir = ResolveDatabaseDir(sptRoot);
+    }
+
+    private static string ResolveDatabaseDir(string sptRoot)
+    {
+        string[] candidates =
+        {
+            Path.Combine(sptRoot, "SPT_Runtime", "SPT_Data", "database"),
+            Path.Combine(sptRoot, "SPT", "SPT_Data", "database"),
+            Path.Combine(sptRoot, "SPT_Data", "database")
+        };
+        foreach (var c in candidates)
+        {
+            if (File.Exists(Path.Combine(c, "templates", "items.json")))
+                return c;
+        }
+        return candidates[0];
+    }
+
+    private static string ReadTextShared(string path)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var sr = new StreamReader(fs, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return sr.ReadToEnd();
     }
 
     public void EnsureLoaded()
@@ -55,9 +112,18 @@ public sealed class OfflineCatalog
         lock (_loadLock)
         {
             if (_loaded) return;
-            LoadTraders();
-            LoadBuffs();
-            LoadItems();
+            try
+            {
+                _sptDataDir = ResolveDatabaseDir(_sptRoot);
+                LastError = string.Empty;
+                LoadTraders();
+                LoadBuffs();
+                LoadItems();
+            }
+            catch (Exception ex)
+            {
+                LastError = $"{ex.GetType().Name}: {ex.Message}";
+            }
             _loaded = true;
         }
     }
@@ -143,7 +209,7 @@ public sealed class OfflineCatalog
         if (!File.Exists(path)) return;
         try
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            using var doc = JsonDocument.Parse(ReadTextShared(path), DocOpts);
             if (doc.RootElement.TryGetProperty("config", out var cfg) &&
                 cfg.TryGetProperty("Health", out var health) &&
                 health.TryGetProperty("Effects", out var eff) &&
@@ -154,23 +220,29 @@ public sealed class OfflineCatalog
                 _buffs = buffs.EnumerateObject().Select(p => p.Name).OrderBy(x => x).ToList();
             }
         }
-        catch { }
+        catch (Exception ex) { LastError = $"globals.json: {ex.Message}"; }
     }
 
     private void LoadItems()
     {
         var itemsPath = Path.Combine(_sptDataDir, "templates", "items.json");
-        if (!File.Exists(itemsPath)) return;
+        if (!File.Exists(itemsPath))
+        {
+            LastError = $"未找到原版物品库文件: {itemsPath}";
+            return;
+        }
 
         var chMap = LoadLocaleMap(Path.Combine(_sptDataDir, "locales", "global", "ch.json"));
         var enMap = LoadLocaleMap(Path.Combine(_sptDataDir, "locales", "global", "en.json"));
 
         var parentOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var armorStats = new Dictionary<string, (int cls, int dur, string mat)>(StringComparer.OrdinalIgnoreCase);
+        var rawLockedSlots = new Dictionary<string, List<(string slotName, string plateTpl)>>(StringComparer.OrdinalIgnoreCase);
         var rawItems = new List<(string id, string parent, string name, string prefab, string usePrefab)>(4096);
 
         try
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(itemsPath));
+            using var doc = JsonDocument.Parse(ReadTextShared(itemsPath), DocOpts);
             foreach (var prop in doc.RootElement.EnumerateObject())
             {
                 var obj = prop.Value;
@@ -185,9 +257,59 @@ public sealed class OfflineCatalog
                 var prefabPath = GetNestedString(props, "Prefab", "path");
                 var usePrefabPath = GetNestedString(props, "UsePrefab", "path");
                 rawItems.Add((id, parent, fallbackName, prefabPath, usePrefabPath));
+
+                // Capture armorClass / MaxDurability / ArmorMaterial for resolving built-in insert defaults
+                int aCls = props.TryGetProperty("armorClass", out var acEl) && acEl.ValueKind == JsonValueKind.Number ? acEl.GetInt32() : 0;
+                int aDur = props.TryGetProperty("MaxDurability", out var adEl) && adEl.ValueKind == JsonValueKind.Number ? (int)Math.Round(adEl.GetDouble()) : 0;
+                string aMat = props.TryGetProperty("ArmorMaterial", out var amEl) && amEl.ValueKind == JsonValueKind.String ? amEl.GetString() ?? "" : "";
+                if (aCls > 0 || aDur > 0 || !string.IsNullOrEmpty(aMat))
+                    armorStats[id] = (aCls, aDur, aMat);
+
+                // Capture locked built-in soft armor insert slots (Soft_armor_*, Collar, Groin, Helmet_top, etc.)
+                if (props.TryGetProperty("Slots", out var slotsEl) && slotsEl.ValueKind == JsonValueKind.Array)
+                {
+                    List<(string, string)>? slotList = null;
+                    foreach (var s in slotsEl.EnumerateArray())
+                    {
+                        var sName = s.TryGetProperty("_name", out var snEl) ? snEl.GetString() ?? "" : "";
+                        if (string.IsNullOrEmpty(sName)) continue;
+                        if (!s.TryGetProperty("_props", out var sp) || !sp.TryGetProperty("filters", out var flArr) || flArr.ValueKind != JsonValueKind.Array)
+                            continue;
+                        foreach (var f in flArr.EnumerateArray())
+                        {
+                            bool locked = f.TryGetProperty("locked", out var lkEl) && lkEl.ValueKind == JsonValueKind.True;
+                            string plate = f.TryGetProperty("Plate", out var plEl) && plEl.ValueKind == JsonValueKind.String ? plEl.GetString() ?? "" : "";
+                            if (locked && !string.IsNullOrEmpty(plate))
+                            {
+                                slotList ??= new();
+                                slotList.Add((sName, plate));
+                            }
+                            break;
+                        }
+                    }
+                    if (slotList != null && slotList.Count > 0)
+                        rawLockedSlots[id] = slotList;
+                }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            LastError = $"解析 items.json 失败 ({itemsPath}): {ex.GetType().Name}: {ex.Message}";
+        }
+
+        // Resolve locked insert stats
+        var resolvedInserts = new Dictionary<string, List<VanillaArmorInsertInfo>>(rawLockedSlots.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var (ownerId, sList) in rawLockedSlots)
+        {
+            var infos = new List<VanillaArmorInsertInfo>(sList.Count);
+            foreach (var (sName, plateTpl) in sList)
+            {
+                armorStats.TryGetValue(plateTpl, out var st);
+                infos.Add(new VanillaArmorInsertInfo(sName, plateTpl, st.cls, st.dur, st.mat ?? ""));
+            }
+            resolvedInserts[ownerId] = infos;
+        }
+        _lockedInsertsByItem = resolvedInserts;
 
         string Classify(string parentId)
         {
@@ -200,6 +322,8 @@ public sealed class OfflineCatalog
                 if (cur == NodeMeds) return "medical";
                 if (cur == NodeMod) return "weapon_mods";
                 if (cur == NodeAmmo) return "ammo";
+                if (cur == NodeArmor || cur == NodeHeadwear || cur == NodeFaceCover ||
+                    cur == NodeArmorPlate || cur == NodeArmorPlate2 || cur == NodeBuiltInInserts) return "armor";
                 if (cur == NodeSimpleContainer || cur == NodeMobContainer || cur == NodeLockableContainer ||
                     cur == NodeBackpack || cur == NodeVest) return "containers";
                 if (!parentOf.TryGetValue(cur, out cur!)) break;
@@ -230,7 +354,7 @@ public sealed class OfflineCatalog
     private static Dictionary<string, string> LoadLocaleMap(string path)
     {
         if (!File.Exists(path)) return new();
-        try { return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path)) ?? new(); }
+        try { return JsonSerializer.Deserialize<Dictionary<string, string>>(ReadTextShared(path), DictOpts) ?? new(); }
         catch { return new(); }
     }
 

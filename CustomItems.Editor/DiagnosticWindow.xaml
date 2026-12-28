@@ -1,0 +1,89 @@
+<Window x:Class="CustomItems.Editor.DiagnosticWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Logs &amp; Diagnostics"
+        Height="680" Width="980" MinHeight="520" MinWidth="740"
+        WindowStartupLocation="CenterOwner"
+        WindowStyle="None" ResizeMode="CanResize"
+        Background="{StaticResource BgBrush}">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="5" GlassFrameThickness="0" CornerRadius="0"/>
+    </shell:WindowChrome.WindowChrome>
+
+    <Border BorderBrush="#26303D" BorderThickness="1" Background="{StaticResource BgBrush}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="48"/>
+            </Grid.RowDefinitions>
+
+            <!-- Custom Dark Title Bar -->
+            <Border Grid.Row="0" Background="#0B0E12" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,0,0,1" Padding="14,0,0,0">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Image Source="pack://application:,,,/app_icon.png" Width="18" Height="18" Margin="0,0,8,0"/>
+                        <TextBlock x:Name="TxtTitle" Text="日志与诊断" Foreground="{StaticResource AccentBrush}" FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtBadge" Text="" Foreground="#F87171" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <Button Content="✕" Width="40" Height="40" HorizontalAlignment="Right"
+                            Background="Transparent" Foreground="#A8B5C4" BorderThickness="0" FontSize="13"
+                            Cursor="Hand" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="Close_Click"/>
+                </Grid>
+            </Border>
+
+            <!-- Filter Bar -->
+            <Border Grid.Row="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,0,0,1" Padding="14,8">
+                <Grid>
+                    <CheckBox x:Name="ChkFilterRelevant" IsChecked="True" Content="仅显示 CustomItems / AkameKaga / 错误与警告"
+                              VerticalAlignment="Center" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
+                    <TextBlock x:Name="TxtSummary" HorizontalAlignment="Right" VerticalAlignment="Center"
+                               Foreground="{StaticResource MutedBrush}" FontSize="12"/>
+                </Grid>
+            </Border>
+
+            <!-- Tabs -->
+            <TabControl Grid.Row="2" x:Name="DiagTabs" Margin="12,10,12,8" Background="Transparent" BorderThickness="0">
+                <TabItem x:Name="TabEnv" Header="环境与路径检测">
+                    <TextBox x:Name="TxtEnvReport" IsReadOnly="True" AcceptsReturn="True"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                             FontFamily="Consolas, Microsoft YaHei UI" FontSize="12.5"
+                             Background="#0B0E12" Foreground="#E2E8F0" BorderBrush="#26303D" Padding="12"/>
+                </TabItem>
+                <TabItem x:Name="TabServer" Header="服务端日志 (SPT)">
+                    <TextBox x:Name="TxtServerLog" IsReadOnly="True" AcceptsReturn="True"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                             FontFamily="Consolas, Microsoft YaHei UI" FontSize="12"
+                             Background="#0B0E12" Foreground="#CBD5E1" BorderBrush="#26303D" Padding="12"/>
+                </TabItem>
+                <TabItem x:Name="TabClient" Header="客户端日志 (BepInEx)">
+                    <TextBox x:Name="TxtClientLog" IsReadOnly="True" AcceptsReturn="True"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                             FontFamily="Consolas, Microsoft YaHei UI" FontSize="12"
+                             Background="#0B0E12" Foreground="#CBD5E1" BorderBrush="#26303D" Padding="12"/>
+                </TabItem>
+                <TabItem x:Name="TabEditor" Header="编辑器日志 (Maker)">
+                    <TextBox x:Name="TxtEditorLog" IsReadOnly="True" AcceptsReturn="True"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                             FontFamily="Consolas, Microsoft YaHei UI" FontSize="12"
+                             Background="#0B0E12" Foreground="#CBD5E1" BorderBrush="#26303D" Padding="12"/>
+                </TabItem>
+            </TabControl>
+
+            <!-- Action Footer -->
+            <Border Grid.Row="3" Background="#0B0E12" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,1,0,0" Padding="14,0">
+                <Grid>
+                    <TextBlock x:Name="TxtStatus" Text="" Foreground="{StaticResource OkBrush}" VerticalAlignment="Center" FontSize="12"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="BtnOpenLogs" Content="打开日志目录" Click="OpenLogsFolder_Click" Height="30" Padding="12,0" Margin="0,0,8,0"/>
+                        <Button x:Name="BtnRefresh" Content="刷新" Click="Refresh_Click" Height="30" Padding="12,0" Margin="0,0,8,0"/>
+                        <Button x:Name="BtnCopy" Content="复制诊断报告" Click="CopyReport_Click" Height="30" Padding="12,0" Margin="0,0,8,0"/>
+                        <Button x:Name="BtnExport" Content="导出 .txt" Style="{StaticResource PrimaryBtn}" Click="ExportReport_Click" Height="30" Padding="14,0"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

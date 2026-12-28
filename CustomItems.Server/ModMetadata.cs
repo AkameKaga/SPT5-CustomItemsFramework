@@ -8,7 +8,7 @@ public sealed record ModMetadata : IModMetadata
     public string Name { get; init; } = "Custom Items Framework";
     public string Author { get; init; } = "AkameKaga";
     public List<string>? Contributors { get; init; } = new();
-    public SemanticVersioning.Version Version { get; init; } = new("1.0.2");
+    public SemanticVersioning.Version Version { get; init; } = new("1.1.0");
     public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
     public bool HasPrepatcher { get; init; } = false;
     public List<string>? Incompatibilities { get; init; } = new();

@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace CustomItems.Fika;
 
-[BepInPlugin("com.akamekaga.customitems.fika", "Custom Items Framework Fika Compat", "1.0.2")]
+[BepInPlugin("com.akamekaga.customitems.fika", "Custom Items Framework Fika Compat", "1.1.0")]
 [BepInDependency("com.fika.core", BepInDependency.DependencyFlags.HardDependency)]
 [BepInDependency(CustomItemsClientPlugin.PluginGuid, BepInDependency.DependencyFlags.HardDependency)]
 public sealed class FikaCompatPlugin : BasePlugin

@@ -1,0 +1,93 @@
+{
+  "SchemaVersion": 1,
+  "Enabled": true,
+  "Id": "696900010000000000000005",
+  "InternalName": "cif_tactical_heavy_helmet",
+  "CloneFromTpl": "5aa7e276e5b5b000171d0647",
+  "ParentId": "",
+  "Category": "armor",
+  "HandbookParentId": "5b47574386f77428ca22b334",
+  "BackgroundColor": "violet",
+  "Locales": {
+    "ch": {
+      "Name": "特勤重型战术头盔（示例）",
+      "ShortName": "特勤盔",
+      "Description": "由 Custom Items Framework 创建的独立头盔示例：克隆自 Altyn 重型头盔，自动派生独立内置内衬（头顶6级/后脑6级/护耳5级），完全不修改原版头盔，并减轻了移动与转向惩罚。"
+    },
+    "en": {
+      "Name": "Tactical Heavy Helmet (Sample)",
+      "ShortName": "TacHelm",
+      "Description": "Independent helmet sample created with Custom Items Framework: cloned from the Altyn with auto-cloned built-in soft armor inserts (Top L6 / Back L6 / Ears L5) without mutating vanilla helmets."
+    }
+  },
+  "CustomIconPath": "",
+  "Properties": {
+    "Weight": 2.1,
+    "Width": 2,
+    "Height": 2,
+    "StackMaxSize": 1,
+    "HandbookPrice": 180000,
+    "FleaPrice": 220000,
+    "ItemSound": "gear_helmet",
+    "SpeedPenaltyPercent": -1,
+    "MousePenalty": -2,
+    "WeaponErgonomicPenalty": -2,
+    "DeafStrength": "Low",
+    "ArmorInserts": [
+      {
+        "SlotName": "Helmet_top",
+        "ArmorClass": 6,
+        "MaxDurability": 80,
+        "ArmorMaterial": "UHMWPE"
+      },
+      {
+        "SlotName": "Helmet_back",
+        "ArmorClass": 6,
+        "MaxDurability": 70,
+        "ArmorMaterial": "UHMWPE"
+      },
+      {
+        "SlotName": "Helmet_ears",
+        "ArmorClass": 5,
+        "MaxDurability": 50,
+        "ArmorMaterial": "Titan"
+      }
+    ]
+  },
+  "Effects": {
+    "OverrideEffects": false,
+    "DamageEffects": {},
+    "StimulatorBuffGroup": "",
+    "CustomBuffs": []
+  },
+  "Models": {
+    "AnimationReferenceTpl": ""
+  },
+  "Audio": {
+    "Mode": "Vanilla",
+    "MuteVanillaUseSound": false,
+    "Clips": []
+  },
+  "Acquisition": {
+    "CanSellOnRagfair": true,
+    "CanRequireOnRagfair": false,
+    "TraderOffers": [
+      {
+        "Enabled": true,
+        "TraderId": "696900000000000000000001",
+        "LoyaltyLevel": 1,
+        "Price": 180000,
+        "CurrencyTpl": "5449016a4bdc2d6f028b456f",
+        "StockCount": 10,
+        "UnlimitedCount": false,
+        "BuyRestrictionMax": 0,
+        "UnlockQuestId": ""
+      }
+    ],
+    "LootSpawn": {
+      "Enabled": false,
+      "RelativeProbability": 1.0,
+      "Maps": []
+    }
+  }
+}

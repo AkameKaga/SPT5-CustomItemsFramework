@@ -30,6 +30,8 @@ public sealed class CustomItemRegistrar : IOnLoad
     public HashSet<string> ActiveRegisteredIds { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<CustomItemDefinition> RegisteredDefinitions { get; } = new();
     public List<string> StartupWarnings { get; } = new();
+    /// <summary>Maps parent custom armor/helmet ID -> list of (slotName, clonedOrDefaultPlateTplId) for trader assort attachment.</summary>
+    public Dictionary<string, List<(string SlotName, string PlateTplId)>> ClonedArmorChildren { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public CustomItemRegistrar(
         ISptLogger<CustomItemRegistrar> logger,
@@ -254,7 +256,135 @@ public sealed class CustomItemRegistrar : IOnLoad
             }
 
             ApplyContainerOverrides(createdTpl.Properties, def.Properties);
+            ApplyArmorOverrides(def, createdTpl.Properties);
         }
+    }
+
+    private void ApplyArmorOverrides(CustomItemDefinition def, TemplateItemProperties props)
+    {
+        var cfg = def.Properties;
+
+        if (cfg.ArmorClass.HasValue)
+            props.ArmorClass = cfg.ArmorClass.Value;
+        if (!string.IsNullOrWhiteSpace(cfg.ArmorMaterial) &&
+            Enum.TryParse<ArmorMaterial>(cfg.ArmorMaterial, ignoreCase: true, out var mat))
+            props.ArmorMaterial = mat;
+        if (cfg.SpeedPenaltyPercent.HasValue)
+            props.SpeedPenaltyPercent = cfg.SpeedPenaltyPercent.Value;
+        if (cfg.MousePenalty.HasValue)
+            props.MousePenalty = cfg.MousePenalty.Value;
+        if (cfg.WeaponErgonomicPenalty.HasValue)
+            props.WeaponErgonomicPenalty = cfg.WeaponErgonomicPenalty.Value;
+        if (cfg.BlindnessProtection.HasValue)
+            props.BlindnessProtection = cfg.BlindnessProtection.Value;
+        if (!string.IsNullOrWhiteSpace(cfg.DeafStrength))
+            props.DeafStrength = cfg.DeafStrength;
+
+        // Auto-clone locked built-in soft armor inserts so editing insert armorClass/durability/material
+        // NEVER mutates vanilla armor or helmets!
+        if (props.Slots == null) return;
+        var slots = props.Slots.ToList();
+        if (slots.Count == 0) return;
+
+        var perSlotMap = (cfg.ArmorInserts ?? new List<ArmorInsertOverride>())
+            .Where(x => !string.IsNullOrWhiteSpace(x.SlotName))
+            .ToDictionary(x => x.SlotName.Trim(), StringComparer.OrdinalIgnoreCase);
+
+        bool hasAnyInsertOverride =
+            cfg.InsertUniformArmorClass.HasValue ||
+            cfg.InsertUniformMaxDurability.HasValue ||
+            !string.IsNullOrWhiteSpace(cfg.InsertUniformMaterial) ||
+            perSlotMap.Values.Any(v => v.ArmorClass.HasValue || v.MaxDurability.HasValue || !string.IsNullOrWhiteSpace(v.ArmorMaterial));
+
+        var childList = new List<(string SlotName, string PlateTplId)>();
+
+        foreach (var slot in slots)
+        {
+            var slotName = slot.Name ?? string.Empty;
+            var firstFilter = slot.Properties?.Filters?.FirstOrDefault();
+            if (firstFilter == null) continue;
+
+            var plateTplStr = firstFilter.Plate?.ToString();
+            if (string.IsNullOrWhiteSpace(plateTplStr) || !ItemValidator.IsValidMongoId(plateTplStr))
+                continue;
+
+            bool isLocked = firstFilter.Locked == true;
+            if (!isLocked)
+            {
+                // Keep default removable plate attached when buying from trader
+                childList.Add((slotName, plateTplStr));
+                continue;
+            }
+
+            if (!hasAnyInsertOverride)
+            {
+                childList.Add((slotName, plateTplStr));
+                continue;
+            }
+
+            // Generate deterministic independent ID for this derived built-in insert
+            var derivedInsertHex = ItemValidator.ComputeSha256Hex($"{def.Id}_insert_{slotName}")[..24];
+            var derivedInsertId = new MongoId(derivedInsertHex);
+            var origInsertId = new MongoId(plateTplStr);
+
+            if (!_templateTable.Items.ContainsKey(derivedInsertId) &&
+                _templateTable.Items.TryGetValue(origInsertId, out var origInsertTpl))
+            {
+                perSlotMap.TryGetValue(slotName, out var slotOv);
+                int? effClass = slotOv?.ArmorClass ?? cfg.InsertUniformArmorClass;
+                int? effDur = slotOv?.MaxDurability ?? cfg.InsertUniformMaxDurability;
+                string? effMat = !string.IsNullOrWhiteSpace(slotOv?.ArmorMaterial)
+                    ? slotOv.ArmorMaterial
+                    : (!string.IsNullOrWhiteSpace(cfg.InsertUniformMaterial) ? cfg.InsertUniformMaterial : null);
+
+                var insertOverrides = new TemplateItemProperties();
+                if (effClass.HasValue) insertOverrides.ArmorClass = effClass.Value;
+                if (effDur.HasValue && effDur.Value > 0)
+                {
+                    insertOverrides.MaxDurability = effDur.Value;
+                    insertOverrides.Durability = effDur.Value;
+                }
+                if (!string.IsNullOrWhiteSpace(effMat) &&
+                    Enum.TryParse<ArmorMaterial>(effMat, ignoreCase: true, out var insMat))
+                {
+                    insertOverrides.ArmorMaterial = insMat;
+                }
+
+                var insertDetails = new NewItemFromCloneDetails
+                {
+                    ItemTplToClone = origInsertId,
+                    NewId = derivedInsertId,
+                    ParentId = origInsertTpl.Parent,
+                    NewItemName = $"{def.InternalName}_{slotName}_insert",
+                    OverrideProperties = insertOverrides,
+                    AddToHandbook = false,
+                    AddToFleaPriceDb = false,
+                    Locales = BuildLocaleMap(def)
+                };
+
+                var insResult = _customItemService.CreateItemFromClone(insertDetails, Assembly.GetExecutingAssembly());
+                if (insResult != null && insResult.Success)
+                {
+                    // Redirect ONLY this custom armor/helmet's slot to the newly cloned insert
+                    firstFilter.Filter = new HashSet<MongoId> { derivedInsertId };
+                    firstFilter.Plate = derivedInsertId;
+                    childList.Add((slotName, derivedInsertHex));
+                }
+                else
+                {
+                    childList.Add((slotName, plateTplStr));
+                }
+            }
+            else if (_templateTable.Items.ContainsKey(derivedInsertId))
+            {
+                firstFilter.Filter = new HashSet<MongoId> { derivedInsertId };
+                firstFilter.Plate = derivedInsertId;
+                childList.Add((slotName, derivedInsertHex));
+            }
+        }
+
+        if (childList.Count > 0)
+            ClonedArmorChildren[def.Id] = childList;
     }
 
     private static void ApplyContainerOverrides(TemplateItemProperties props, ItemPropertiesConfig cfg)
