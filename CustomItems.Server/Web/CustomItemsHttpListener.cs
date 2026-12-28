@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using CustomItems.Server.Services;
 using CustomItems.Shared.Models;
@@ -17,7 +18,8 @@ public sealed class CustomItemsHttpListener : IHttpListener
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         WriteIndented = true,
-        PropertyNameCaseInsensitive = true
+        PropertyNameCaseInsensitive = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
     private readonly ISptLogger<CustomItemsHttpListener> _logger;
@@ -102,7 +104,7 @@ public sealed class CustomItemsHttpListener : IHttpListener
                 await WriteJsonAsync(res, new
                 {
                     ok = true,
-                    frameworkVersion = "1.0.0",
+                    frameworkVersion = "1.1.1",
                     totalItems = all.Count,
                     enabledItems = all.Count(i => i.Enabled),
                     activeRegisteredIds = _registrar.ActiveRegisteredIds.ToList(),
@@ -130,6 +132,7 @@ public sealed class CustomItemsHttpListener : IHttpListener
                 }
                 if (method == "POST")
                 {
+                    if (!IsLocalRequest(context)) { res.StatusCode = 403; await WriteJsonAsync(res, new { ok = false, error = "管理写操作仅允许本机访问" }, cancellationToken); return; }
                     var cats = await JsonSerializer.DeserializeAsync<List<CategoryDefinition>>(req.Body, JsonOpts, cancellationToken);
                     if (cats != null) _repo.SaveCategories(cats);
                     await WriteJsonAsync(res, new { ok = true, categories = _repo.LoadCategories() }, cancellationToken);
@@ -153,6 +156,7 @@ public sealed class CustomItemsHttpListener : IHttpListener
                 }
                 if (method == "POST")
                 {
+                    if (!IsLocalRequest(context)) { res.StatusCode = 403; await WriteJsonAsync(res, new { ok = false, error = "管理写操作仅允许本机访问" }, cancellationToken); return; }
                     var def = await JsonSerializer.DeserializeAsync<CustomItemDefinition>(req.Body, JsonOpts, cancellationToken);
                     if (def == null)
                     {
@@ -171,6 +175,12 @@ public sealed class CustomItemsHttpListener : IHttpListener
             if (path.StartsWith("/custom-items/api/items/", StringComparison.OrdinalIgnoreCase))
             {
                 var id = Uri.UnescapeDataString(path["/custom-items/api/items/".Length..]);
+                if (!ItemValidator.IsValidMongoId(id))
+                {
+                    res.StatusCode = 400;
+                    await WriteJsonAsync(res, new { ok = false, error = "无效的 24 位物品 ID" }, cancellationToken);
+                    return;
+                }
                 if (method == "GET")
                 {
                     var item = _repo.GetItemById(id);
@@ -180,6 +190,7 @@ public sealed class CustomItemsHttpListener : IHttpListener
                 }
                 if (method == "DELETE")
                 {
+                    if (!IsLocalRequest(context)) { res.StatusCode = 403; await WriteJsonAsync(res, new { ok = false, error = "管理写操作仅允许本机访问" }, cancellationToken); return; }
                     var deleted = _repo.DeleteItem(id);
                     await WriteJsonAsync(res, new { ok = deleted }, cancellationToken);
                     return;
@@ -205,6 +216,7 @@ public sealed class CustomItemsHttpListener : IHttpListener
 
             if (path.Equals("/custom-items/api/import", StringComparison.OrdinalIgnoreCase) && method == "POST")
             {
+                if (!IsLocalRequest(context)) { res.StatusCode = 403; await WriteJsonAsync(res, new { ok = false, error = "管理写操作仅允许本机访问" }, cancellationToken); return; }
                 using var reader = new StreamReader(req.Body);
                 var raw = await reader.ReadToEndAsync(cancellationToken);
                 var imported = new List<CustomItemDefinition>();
@@ -251,6 +263,7 @@ public sealed class CustomItemsHttpListener : IHttpListener
 
             if (path.Equals("/custom-items/api/assets/upload", StringComparison.OrdinalIgnoreCase) && method == "POST")
             {
+                if (!IsLocalRequest(context)) { res.StatusCode = 403; await WriteJsonAsync(res, new { ok = false, error = "管理写操作仅允许本机访问" }, cancellationToken); return; }
                 var folder = req.Query["folder"].ToString();
                 var fileName = req.Query["filename"].ToString();
                 if (string.IsNullOrWhiteSpace(folder) || string.IsNullOrWhiteSpace(fileName))
@@ -295,6 +308,14 @@ public sealed class CustomItemsHttpListener : IHttpListener
             res.StatusCode = 500;
             await WriteJsonAsync(res, new { ok = false, error = ex.Message }, cancellationToken);
         }
+    }
+
+    private static bool IsLocalRequest(HttpContext ctx)
+    {
+        var ip = ctx.Connection.RemoteIpAddress;
+        if (ip == null) return true;
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        return IPAddress.IsLoopback(ip);
     }
 
     private static async Task WriteJsonAsync(HttpResponse res, object payload, CancellationToken ct)

@@ -63,7 +63,7 @@ public partial class DiagnosticWindow : Window
             env.AppendLine($"[{(ok ? "OK" : "ERR")}] {label}{(string.IsNullOrEmpty(detail) ? "" : " — " + detail)}");
         }
 
-        env.AppendLine($"=== Custom Items Framework v1.1.0 Diagnostics ({DateTime.Now:yyyy-MM-dd HH:mm:ss}) ===");
+        env.AppendLine($"=== Custom Items Framework v1.1.1 Diagnostics ({DateTime.Now:yyyy-MM-dd HH:mm:ss}) ===");
         env.AppendLine($"AppBaseDir : {AppContext.BaseDirectory}");
         env.AppendLine($"WorkingDir : {Environment.CurrentDirectory}");
         env.AppendLine($"SptRoot    : {sptRoot}");

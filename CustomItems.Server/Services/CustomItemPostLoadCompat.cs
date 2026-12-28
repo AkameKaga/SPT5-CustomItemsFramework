@@ -40,10 +40,12 @@ public sealed class CustomItemTraderAssortLoader : IOnLoad
         int totalOffersAdded = 0;
         foreach (var def in _registrar.RegisteredDefinitions)
         {
+            int offerIdx = 0;
             foreach (var offer in def.Acquisition.TraderOffers.Where(o => o.Enabled))
             {
-                if (RegisterTraderOffer(def.Id, offer))
+                if (RegisterTraderOffer(def.Id, offer, offerIdx))
                     totalOffersAdded++;
+                offerIdx++;
             }
         }
 
@@ -59,13 +61,13 @@ public sealed class CustomItemTraderAssortLoader : IOnLoad
         return Task.CompletedTask;
     }
 
-    private bool RegisterTraderOffer(string itemId, TraderOfferConfig offer)
+    private bool RegisterTraderOffer(string itemId, TraderOfferConfig offer, int offerIdx)
     {
         if (!ItemValidator.IsValidMongoId(offer.TraderId)) return false;
         var traderId = new MongoId(offer.TraderId);
         if (!_tradersTable.TryGetValue(traderId, out var trader) || trader.Assort == null) return false;
 
-        var assortHex = ItemValidator.ComputeSha256Hex($"{itemId}_{offer.TraderId}_{offer.LoyaltyLevel}")[..24];
+        var assortHex = ItemValidator.ComputeSha256Hex($"{itemId}_{offer.TraderId}_{offer.LoyaltyLevel}_{offerIdx}")[..24];
         var assortId = new MongoId(assortHex);
 
         trader.Assort.Items ??= new List<Item>();
@@ -250,10 +252,10 @@ public sealed class CustomItemPostLoadCompat : IOnLoad
             if (targetMaps != null && !targetMaps.Contains(mapName)) continue;
             if (location?.StaticLoot == null) continue;
 
-            try
+            var relProb = cfg.RelativeProbability;
+            location.StaticLoot.AddTransformer(staticLoot =>
             {
-                var staticLoot = location.StaticLoot.Value;
-                if (staticLoot == null) continue;
+                if (staticLoot == null) return staticLoot;
                 foreach (var container in staticLoot.Values)
                 {
                     if (container?.ItemDistribution == null) continue;
@@ -261,7 +263,7 @@ public sealed class CustomItemPostLoadCompat : IOnLoad
                     if (cloneEntry == null) continue;
                     if (container.ItemDistribution.Any(d => d.Tpl == newMongo)) continue;
 
-                    var prob = Math.Max(1, (int)Math.Round((cloneEntry.RelativeProbability ?? 1) * cfg.RelativeProbability));
+                    var prob = Math.Max(1, (int)Math.Round((cloneEntry.RelativeProbability ?? 1) * relProb));
                     var updated = container.ItemDistribution.ToList();
                     updated.Add(new ItemDistribution
                     {
@@ -270,8 +272,8 @@ public sealed class CustomItemPostLoadCompat : IOnLoad
                     });
                     container.ItemDistribution = updated;
                 }
-            }
-            catch { }
+                return staticLoot;
+            });
         }
     }
 }

@@ -240,9 +240,13 @@ public sealed class ItemRepository
 
     private string? FindItemFile(string id)
     {
-        var norm = id.Trim().ToLowerInvariant();
+        var norm = (id ?? string.Empty).Trim().ToLowerInvariant();
+        if (!ItemValidator.IsValidMongoId(norm)) return null;
         if (!Directory.Exists(ItemsDir)) return null;
-        return Directory.EnumerateFiles(ItemsDir, $"{norm}.json", SearchOption.AllDirectories).FirstOrDefault();
+        var root = Path.GetFullPath(ItemsDir);
+        var match = Directory.EnumerateFiles(ItemsDir, $"{norm}.json", SearchOption.AllDirectories).FirstOrDefault();
+        if (match == null) return null;
+        return Path.GetFullPath(match).StartsWith(root, StringComparison.OrdinalIgnoreCase) ? match : null;
     }
 
     private void CreateBackup(string filePath, string tag)

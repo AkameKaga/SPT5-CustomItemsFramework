@@ -1175,11 +1175,16 @@ public partial class MainWindow : Window
         c.CloneFromTpl = _selectedCloneTpl;
         c.Category = GetSelectedCategoryKey();
         c.BackgroundColor = CmbBgColor.SelectedIndex >= 0 && CmbBgColor.SelectedIndex < BgColors.Length ? BgColors[CmbBgColor.SelectedIndex].Key : "orange";
-        c.CustomIconPath = string.Empty;
+        // Preserve existing CustomIconPath instead of clearing it
 
-        var singleLocale = new ItemLocaleText { Name = TxtItemName.Text, ShortName = TxtItemShort.Text, Description = TxtItemDesc.Text };
-        c.Locales["ch"] = singleLocale;
-        c.Locales["en"] = new ItemLocaleText { Name = TxtItemName.Text, ShortName = TxtItemShort.Text, Description = TxtItemDesc.Text };
+        var editedLocale = new ItemLocaleText { Name = TxtItemName.Text, ShortName = TxtItemShort.Text, Description = TxtItemDesc.Text };
+        var activeLang = _isEnglish ? "en" : "ch";
+        var otherLang = _isEnglish ? "ch" : "en";
+        c.Locales[activeLang] = editedLocale;
+        if (!c.Locales.TryGetValue(otherLang, out var existingOther) || string.IsNullOrWhiteSpace(existingOther.Name))
+        {
+            c.Locales[otherLang] = new ItemLocaleText { Name = TxtItemName.Text, ShortName = TxtItemShort.Text, Description = TxtItemDesc.Text };
+        }
 
         c.Properties.Weight = ParseD(TxtWeight.Text, 0.4);
         c.Properties.Width = Math.Max(1, (int)ParseD(TxtWidth.Text, 1));
@@ -1187,7 +1192,7 @@ public partial class MainWindow : Window
         c.Properties.StackMaxSize = Math.Max(1, (int)ParseD(TxtStack.Text, 1));
         c.Properties.HandbookPrice = ParseD(TxtHandbookPrice.Text, 35000);
         c.Properties.FleaPrice = ParseD(TxtFleaPrice.Text, 45000);
-        c.Properties.ItemSound = string.Empty;
+        // Preserve existing ItemSound instead of clearing it
         c.Properties.MaxDurability = ParseNullableD(TxtMaxDurability.Text);
 
         c.Properties.MedUseTime = ParseNullableD(TxtMedUseTime.Text);

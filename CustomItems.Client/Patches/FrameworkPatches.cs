@@ -48,6 +48,7 @@ public static class FrameworkPatches
     internal static class MedsLifecyclePatch
     {
         private static readonly HashSet<int> StartedSessions = new();
+        private static readonly HashSet<int> CompletedSessions = new();
 
         [HarmonyPostfix]
         [HarmonyPatch(typeof(Player.MedsController), nameof(Player.MedsController.Spawn))]
@@ -118,7 +119,9 @@ public static class FrameworkPatches
                 var player = ctrl._player;
                 bool isLocal = player != null && player.IsYourPlayer;
                 Vector3? pos = player != null ? player.Position : null;
-                CustomItemsClientPlugin.Audio?.TriggerStage(ctrl.GetHashCode(), item.StringTemplateId, "End", pos, isLocal);
+                int sessionId = ctrl.GetHashCode();
+                CompletedSessions.Add(sessionId);
+                CustomItemsClientPlugin.Audio?.TriggerStage(sessionId, item.StringTemplateId, "End", pos, isLocal);
             }
             catch { }
         }
@@ -137,13 +140,14 @@ public static class FrameworkPatches
             try
             {
                 int sessionId = ctrl.GetHashCode();
+                bool completedNormally = CompletedSessions.Remove(sessionId);
                 if (!StartedSessions.Remove(sessionId)) return;
 
                 var item = ctrl.GetItem();
                 var player = ctrl._player;
                 bool isLocal = player != null && player.IsYourPlayer;
 
-                CustomItemsClientPlugin.Audio?.StopSession(sessionId, item?.StringTemplateId, isLocal);
+                CustomItemsClientPlugin.Audio?.StopSession(sessionId, item?.StringTemplateId, isLocal, preserveEndStage: completedNormally);
 
                 var ctrlGo = ctrl.ControllerGameObject;
                 if (ctrlGo != null)

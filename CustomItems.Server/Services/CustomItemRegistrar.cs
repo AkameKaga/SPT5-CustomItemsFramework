@@ -132,11 +132,13 @@ public sealed class CustomItemRegistrar : IOnLoad
             ? def.HandbookParentId
             : FindHandbookParent(def.CloneFromTpl);
 
-        // Register custom stimulator buff group if configured
+        // Register custom stimulator buff group if configured (NEVER overwrite an existing vanilla buff group!)
         string? stimBuffGroup = def.Effects.StimulatorBuffGroup;
         if (def.Effects.CustomBuffs is { Count: > 0 })
         {
-            var groupKey = string.IsNullOrWhiteSpace(stimBuffGroup)
+            var existingBuffs = _globalTable.Configuration?.Health?.Effects?.Stimulator?.Buffs;
+            var groupKey = string.IsNullOrWhiteSpace(stimBuffGroup) ||
+                           (existingBuffs != null && existingBuffs.ContainsKey(stimBuffGroup))
                 ? $"CustomBuffs_{def.Id}"
                 : stimBuffGroup;
             RegisterCustomBuffGroup(groupKey, def.Effects.CustomBuffs);
@@ -229,10 +231,10 @@ public sealed class CustomItemRegistrar : IOnLoad
             NewItemName = string.IsNullOrWhiteSpace(def.InternalName) ? $"custom_item_{def.Id}" : def.InternalName,
             OverrideProperties = overrides,
             HandbookParentId = handbookParent,
-            HandbookPriceRoubles = def.Properties.HandbookPrice,
-            FleaPriceRoubles = def.Properties.FleaPrice,
+            HandbookPriceRoubles = Math.Max(1, def.Properties.HandbookPrice),
+            FleaPriceRoubles = def.Properties.FleaPrice > 0 ? def.Properties.FleaPrice : Math.Max(1, def.Properties.HandbookPrice),
             AddToHandbook = true,
-            AddToFleaPriceDb = true,
+            AddToFleaPriceDb = def.Properties.FleaPrice > 0 && def.Acquisition.CanSellOnRagfair,
             Locales = locales
         };
 

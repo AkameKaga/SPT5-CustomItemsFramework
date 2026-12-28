@@ -84,10 +84,10 @@ public sealed class AudioManager
         }
     }
 
-    public void StopSession(int sessionId, string? tplId, bool isLocalPlayer)
+    public void StopSession(int sessionId, string? tplId, bool isLocalPlayer, bool preserveEndStage = false)
     {
-        _runner?.CancelSession(sessionId);
-        if (isLocalPlayer && !string.IsNullOrWhiteSpace(tplId))
+        _runner?.CancelSession(sessionId, preserveEndStage);
+        if (isLocalPlayer && !preserveEndStage && !string.IsNullOrWhiteSpace(tplId))
         {
             LocalSessionStopped?.Invoke(tplId);
         }
@@ -248,6 +248,7 @@ public sealed class CustomItemsAudioRunner : MonoBehaviour
     private sealed class ActiveSource
     {
         public int SessionId;
+        public string Stage = string.Empty;
         public GameObject Host = null!;
         public AudioSource Source = null!;
         public float ExpireAt;
@@ -278,13 +279,17 @@ public sealed class CustomItemsAudioRunner : MonoBehaviour
         });
     }
 
-    public void CancelSession(int sessionId)
+    public void CancelSession(int sessionId, bool preserveEndStage = false)
     {
-        _pending.RemoveAll(p => p.SessionId == sessionId);
+        _pending.RemoveAll(p =>
+            p.SessionId == sessionId &&
+            (!preserveEndStage || !string.Equals(p.ClipConfig.Stage, "End", StringComparison.OrdinalIgnoreCase)));
         for (int i = _active.Count - 1; i >= 0; i--)
         {
             if (_active[i].SessionId == sessionId)
             {
+                if (preserveEndStage && string.Equals(_active[i].Stage, "End", StringComparison.OrdinalIgnoreCase))
+                    continue;
                 CleanupActive(_active[i]);
                 _active.RemoveAt(i);
             }
@@ -341,6 +346,7 @@ public sealed class CustomItemsAudioRunner : MonoBehaviour
             _active.Add(new ActiveSource
             {
                 SessionId = item.SessionId,
+                Stage = item.ClipConfig.Stage ?? string.Empty,
                 Host = host,
                 Source = src,
                 ExpireAt = Time.unscaledTime + clip.length + 0.25f
