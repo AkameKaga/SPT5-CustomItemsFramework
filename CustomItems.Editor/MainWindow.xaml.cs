@@ -96,8 +96,10 @@ public partial class MainWindow : Window
         new("lighthouse", "灯塔 (Lighthouse)", "Lighthouse"),
         new("tarkovstreets", "塔科夫街区 (Streets)", "Streets"),
         new("laboratory", "实验室 (Labs)", "Labs"),
-        new("factory4_day", "工厂 (Factory)", "Factory"),
-        new("sandbox", "中心区 (Ground Zero)", "Ground Zero")
+        new("factory4_day", "工厂-白昼 (Factory Day)", "Factory (Day)"),
+        new("factory4_night", "工厂-夜间 (Factory Night)", "Factory (Night)"),
+        new("sandbox", "中心区 (Ground Zero)", "Ground Zero"),
+        new("sandbox_high", "中心区 21+ (Ground Zero 21+)", "Ground Zero (21+)")
     };
 
     private static readonly (string Type, string LabelCh, string LabelEn)[] BuffTypeOptions =
@@ -114,6 +116,14 @@ public partial class MainWindow : Window
         ("QuantumTunnelling", "视野隧道副作用 (TunnelVision)", "Tunnel Vision"),
         ("Contusion", "耳鸣震荡副作用 (Contusion)", "Contusion"),
         ("Pain", "疼痛副作用 (Pain)", "Pain")
+    };
+
+    private static readonly string[] SkillNameOptions =
+    {
+        "", "Strength", "Endurance", "Vitality", "Health", "StressResistance",
+        "Metabolism", "Immunity", "Perception", "Intellect", "Attention",
+        "Charisma", "Memory", "Surgery", "RecoilControl", "AimDrills",
+        "Search", "MagDrills", "CovertMovement", "TroubleShooting", "WeaponTreatment"
     };
 
     private static readonly (string Id, string LabelCh, string LabelEn)[] Currencies =
@@ -212,8 +222,10 @@ public partial class MainWindow : Window
     private List<CustomItemDefinition> _allItems = new();
     private List<OfflineTrader> _traders = new();
     private CustomItemDefinition? _current;
+    private string _originalItemId = string.Empty;
     private bool _isNew;
     private bool _suppressSlotEvents;
+    private bool _suppressListSelect;
 
     private string _selectedCloneTpl = "5d02778e86f774203e7dedbe";
     private string _selectedAnimRefTpl = string.Empty;
@@ -503,23 +515,43 @@ public partial class MainWindow : Window
         }).ToList();
 
         var prevId = _current?.Id;
-        ItemListBox.ItemsSource = filtered;
-        if (prevId != null)
+        _suppressListSelect = true;
+        try
         {
-            var match = filtered.FirstOrDefault(v => v.Item.Id.Equals(prevId, StringComparison.OrdinalIgnoreCase));
-            if (match != null) ItemListBox.SelectedItem = match;
+            ItemListBox.ItemsSource = filtered;
+            if (prevId != null)
+            {
+                var match = filtered.FirstOrDefault(v => v.Item.Id.Equals(prevId, StringComparison.OrdinalIgnoreCase));
+                if (match != null) ItemListBox.SelectedItem = match;
+            }
+            else if (filtered.Count > 0)
+            {
+                ItemListBox.SelectedIndex = 0;
+            }
         }
-        else if (filtered.Count > 0)
+        finally
         {
-            ItemListBox.SelectedIndex = 0;
+            _suppressListSelect = false;
+        }
+
+        if (_current == null && ItemListBox.SelectedItem is SidebarItemVm firstVm)
+        {
+            _current = CloneJson(firstVm.Item);
+            _originalItemId = _current.Id;
+            _isNew = false;
+            BindCurrentToForm();
         }
     }
 
     private void ItemListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (_suppressListSelect) return;
         if (ItemListBox.SelectedItem is SidebarItemVm vm)
         {
+            if (_current != null && !_isNew && vm.Item.Id.Equals(_current.Id, StringComparison.OrdinalIgnoreCase))
+                return;
             _current = CloneJson(vm.Item);
+            _originalItemId = _current.Id;
             _isNew = false;
             BindCurrentToForm();
         }
@@ -542,9 +574,19 @@ public partial class MainWindow : Window
         int bgIdx = Array.FindIndex(BgColors, b => b.Key.Equals(c.BackgroundColor, StringComparison.OrdinalIgnoreCase));
         CmbBgColor.SelectedIndex = bgIdx >= 0 ? bgIdx : 0;
 
-        var primaryLocale = c.Locales.TryGetValue("ch", out var ch) && !string.IsNullOrWhiteSpace(ch.Name)
-            ? ch
-            : (c.Locales.TryGetValue("en", out var en) ? en : c.Locales.Values.FirstOrDefault());
+        ItemLocaleText? primaryLocale;
+        if (_isEnglish)
+        {
+            primaryLocale = c.Locales.TryGetValue("en", out var en) && !string.IsNullOrWhiteSpace(en.Name)
+                ? en
+                : (c.Locales.TryGetValue("ch", out var ch) ? ch : c.Locales.Values.FirstOrDefault());
+        }
+        else
+        {
+            primaryLocale = c.Locales.TryGetValue("ch", out var ch) && !string.IsNullOrWhiteSpace(ch.Name)
+                ? ch
+                : (c.Locales.TryGetValue("en", out var en) ? en : c.Locales.Values.FirstOrDefault());
+        }
         TxtItemName.Text = primaryLocale?.Name ?? "";
         TxtItemShort.Text = primaryLocale?.ShortName ?? "";
         TxtItemDesc.Text = primaryLocale?.Description ?? "";
@@ -994,7 +1036,24 @@ public partial class MainWindow : Window
             int idx = i;
             var b = _current.Effects.CustomBuffs[idx];
             var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
-            for (int c = 0; c < 5; c++) row.ColumnDefinitions.Add(new ColumnDefinition { Width = c == 4 ? GridLength.Auto : new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.6, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.7, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.7, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.7, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var cmbSkill = new ComboBox
+            {
+                ItemsSource = SkillNameOptions,
+                IsEditable = true,
+                Text = b.SkillName ?? "",
+                IsEnabled = string.Equals(b.BuffType, "SkillRate", StringComparison.OrdinalIgnoreCase),
+                ToolTip = _isEnglish ? "Skill name for SkillRate (e.g. Strength, Endurance)" : "仅 SkillRate 技能加成时需填写技能名",
+                Margin = new Thickness(0, 0, 6, 0)
+            };
+            cmbSkill.SelectionChanged += (_, _) => { if (cmbSkill.SelectedItem is string s) b.SkillName = s; };
+            cmbSkill.LostFocus += (_, _) => b.SkillName = cmbSkill.Text.Trim();
 
             var cmbType = new ComboBox
             {
@@ -1005,7 +1064,10 @@ public partial class MainWindow : Window
             cmbType.SelectionChanged += (_, _) =>
             {
                 if (cmbType.SelectedIndex >= 0 && cmbType.SelectedIndex < BuffTypeOptions.Length)
+                {
                     b.BuffType = BuffTypeOptions[cmbType.SelectedIndex].Type;
+                    cmbSkill.IsEnabled = string.Equals(b.BuffType, "SkillRate", StringComparison.OrdinalIgnoreCase);
+                }
             };
 
             var tbVal = new TextBox { Text = b.Value.ToString(CultureInfo.InvariantCulture), Margin = new Thickness(0, 0, 6, 0) };
@@ -1021,11 +1083,12 @@ public partial class MainWindow : Window
             delBtn.Click += (_, _) => { _current.Effects.CustomBuffs.RemoveAt(idx); RebuildCustomBuffsPanel(); };
 
             var w0 = WrapMini("BuffType", cmbType);
+            var wSkill = WrapMini(_isEnglish ? "Skill (SkillRate)" : "目标技能 (SkillRate)", cmbSkill);
             var w1 = WrapMini(_isEnglish ? "Value" : "数值", tbVal);
             var w2 = WrapMini(_isEnglish ? "Dur(s)" : "持续(s)", tbDur);
             var w3 = WrapMini(_isEnglish ? "Delay(s)" : "延迟(s)", tbDel);
-            Grid.SetColumn(w0, 0); Grid.SetColumn(w1, 1); Grid.SetColumn(w2, 2); Grid.SetColumn(w3, 3); Grid.SetColumn(delBtn, 4);
-            row.Children.Add(w0); row.Children.Add(w1); row.Children.Add(w2); row.Children.Add(w3); row.Children.Add(delBtn);
+            Grid.SetColumn(w0, 0); Grid.SetColumn(wSkill, 1); Grid.SetColumn(w1, 2); Grid.SetColumn(w2, 3); Grid.SetColumn(w3, 4); Grid.SetColumn(delBtn, 5);
+            row.Children.Add(w0); row.Children.Add(wSkill); row.Children.Add(w1); row.Children.Add(w2); row.Children.Add(w3); row.Children.Add(delBtn);
             CustomBuffsPanel.Children.Add(row);
         }
     }
@@ -1057,8 +1120,8 @@ public partial class MainWindow : Window
             var tbDel = new TextBox { Text = cl.DelaySeconds.ToString(CultureInfo.InvariantCulture), Margin = new Thickness(0, 0, 6, 0) };
             tbDel.TextChanged += (_, _) => cl.DelaySeconds = ParseF(tbDel.Text, 0);
 
-            var tbVol = new TextBox { Text = cl.Volume.ToString(CultureInfo.InvariantCulture), Margin = new Thickness(0, 0, 6, 0) };
-            tbVol.TextChanged += (_, _) => cl.Volume = ParseF(tbVol.Text, 1);
+            var tbVol = new TextBox { Text = Math.Clamp(cl.Volume, 0f, 1f).ToString(CultureInfo.InvariantCulture), Margin = new Thickness(0, 0, 6, 0) };
+            tbVol.TextChanged += (_, _) => cl.Volume = Math.Clamp(ParseF(tbVol.Text, 1f), 0f, 1f);
 
             var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
             var playBtn = new Button { Content = _isEnglish ? "▶ Play" : "▶ 试听", Margin = new Thickness(0, 0, 5, 0) };
@@ -1070,7 +1133,7 @@ public partial class MainWindow : Window
             var w0 = WrapMini(_isEnglish ? "Stage" : "触发阶段", cmbStage);
             var w1 = WrapMini(_isEnglish ? "Audio File" : "音频文件", cmbFile);
             var w2 = WrapMini(_isEnglish ? "Delay(s)" : "延迟(s)", tbDel);
-            var w3 = WrapMini(_isEnglish ? "Volume" : "音量", tbVol);
+            var w3 = WrapMini(_isEnglish ? "Vol (0-1)" : "音量(0-1)", tbVol);
             Grid.SetColumn(w0, 0); Grid.SetColumn(w1, 1); Grid.SetColumn(w2, 2); Grid.SetColumn(w3, 3); Grid.SetColumn(btns, 4);
             row.Children.Add(w0); row.Children.Add(w1); row.Children.Add(w2); row.Children.Add(w3); row.Children.Add(btns);
             AudioClipsPanel.Children.Add(row);
@@ -1122,8 +1185,25 @@ public partial class MainWindow : Window
             };
 
             var ug = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4 };
-            var cmbTrader = new ComboBox { ItemsSource = _traders, DisplayMemberPath = "Nickname", SelectedValuePath = "Id", SelectedValue = o.TraderId, Margin = new Thickness(0, 0, 6, 6) };
+            var cmbTrader = new ComboBox
+            {
+                ItemsSource = _traders,
+                DisplayMemberPath = "Nickname",
+                SelectedValuePath = "Id",
+                IsEditable = true,
+                ToolTip = _isEnglish ? "Select a trader or paste any 24-char custom trader ID from other mods" : "选择内置/原版商人，或直接粘贴第三方 Mod 商人的 24 位 ID",
+                Margin = new Thickness(0, 0, 6, 6)
+            };
+            if (_traders.Any(t => t.Id.Equals(o.TraderId, StringComparison.OrdinalIgnoreCase)))
+                cmbTrader.SelectedValue = o.TraderId;
+            else
+                cmbTrader.Text = o.TraderId ?? "";
             cmbTrader.SelectionChanged += (_, _) => { if (cmbTrader.SelectedValue is string id) o.TraderId = id; };
+            cmbTrader.LostFocus += (_, _) =>
+            {
+                var raw = cmbTrader.Text?.Trim() ?? "";
+                if (ItemValidator.IsValidMongoId(raw)) o.TraderId = raw.ToLowerInvariant();
+            };
 
             var tbLL = new TextBox { Text = o.LoyaltyLevel.ToString(), Margin = new Thickness(0, 0, 6, 6) };
             tbLL.TextChanged += (_, _) => o.LoyaltyLevel = Math.Clamp((int)ParseD(tbLL.Text, 1), 1, 4);
@@ -1181,7 +1261,10 @@ public partial class MainWindow : Window
         var activeLang = _isEnglish ? "en" : "ch";
         var otherLang = _isEnglish ? "ch" : "en";
         c.Locales[activeLang] = editedLocale;
-        if (!c.Locales.TryGetValue(otherLang, out var existingOther) || string.IsNullOrWhiteSpace(existingOther.Name))
+        bool otherIsDefaultOrEmpty = !c.Locales.TryGetValue(otherLang, out var existingOther) ||
+                                     string.IsNullOrWhiteSpace(existingOther.Name) ||
+                                     existingOther.Name is "New Custom Item" or "新建独立物品";
+        if (otherIsDefaultOrEmpty)
         {
             c.Locales[otherLang] = new ItemLocaleText { Name = TxtItemName.Text, ShortName = TxtItemShort.Text, Description = TxtItemDesc.Text };
         }
@@ -1274,12 +1357,16 @@ public partial class MainWindow : Window
         c.Effects.EnergyDelta = ParseNullableD(TxtEnergy.Text);
         c.Effects.HydrationDelta = ParseNullableD(TxtHydration.Text);
         c.Effects.StimulatorBuffGroup = CmbStimBuffGroup.Text.Trim();
+        var prevDamageEffects = new Dictionary<string, DamageEffectEntry>(c.Effects.DamageEffects, StringComparer.OrdinalIgnoreCase);
         c.Effects.DamageEffects.Clear();
         foreach (var (key, ctrls) in _dmgControls)
         {
+            prevDamageEffects.TryGetValue(key, out var oldDmg);
             c.Effects.DamageEffects[key] = new DamageEffectEntry
             {
                 Enabled = ctrls.En.IsChecked == true,
+                Delay = oldDmg?.Delay ?? 0,
+                FadeOut = oldDmg?.FadeOut ?? 0,
                 Duration = ParseD(ctrls.Dur.Text, 0),
                 Cost = ParseNullableD(ctrls.Cost.Text),
                 HealthPenaltyMin = ParseNullableD(ctrls.PMin.Text),
@@ -1321,6 +1408,7 @@ public partial class MainWindow : Window
                 TraderOffers = new() { new TraderOfferConfig { TraderId = "696900000000000000000001", LoyaltyLevel = 1, Price = 35000 } }
             }
         };
+        _originalItemId = string.Empty;
         _isNew = true;
         BindCurrentToForm();
         MainTabs.SelectedIndex = 0;
@@ -1336,6 +1424,7 @@ public partial class MainWindow : Window
         copy.InternalName += "_copy";
         if (copy.Locales.TryGetValue("ch", out var ch)) ch.Name += " (副本)";
         _current = copy;
+        _originalItemId = string.Empty;
         _isNew = true;
         BindCurrentToForm();
         SetToast("已复制物品，点击“保存当前物品”生效。", false);
@@ -1345,7 +1434,8 @@ public partial class MainWindow : Window
     {
         if (_current == null) return;
         CollectFormToCurrent();
-        var (ok, issues) = _store.SaveItem(_current, _isNew);
+        bool idChanged = !_isNew && !string.Equals(_current.Id, _originalItemId, StringComparison.OrdinalIgnoreCase);
+        var (ok, issues) = _store.SaveItem(_current, _isNew || idChanged);
         if (!ok)
         {
             var errMsg = string.Join("\n", issues.Select(i => $"[{i.Severity}] {i.Message}"));
@@ -1354,6 +1444,7 @@ public partial class MainWindow : Window
             return;
         }
         _isNew = false;
+        _originalItemId = _current.Id;
         ReloadAll();
         var warns = issues.Where(i => i.Severity == "Warning").ToList();
         SetToast(warns.Count > 0 ? $"已保存（有 {warns.Count} 条警告：{warns[0].Message}）" : "已保存并自动备份！重启 SPT.Server.exe 后生效。", false);

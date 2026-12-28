@@ -15,7 +15,7 @@ namespace CustomItems.Server.Services;
 /// Stage 2A (OnLoadOrder.TraderRegistration + 10): Runs right AFTER AkameKagaTraderRegistrar
 /// and BEFORE RagfairCallbacks, so AkameKaga's assort is populated before Flea Market offers generate.
 /// </summary>
-[Injectable(TypePriority = OnLoadOrder.TraderRegistration + 1)]
+[Injectable(InjectionType.Singleton, TypePriority = OnLoadOrder.TraderRegistration + 1)]
 public sealed class CustomItemTraderAssortLoader : IOnLoad
 {
     private readonly ISptLogger<CustomItemTraderAssortLoader> _logger;
@@ -37,17 +37,7 @@ public sealed class CustomItemTraderAssortLoader : IOnLoad
 
     public Task OnLoadAsync(CancellationToken cancellationToken = default)
     {
-        int totalOffersAdded = 0;
-        foreach (var def in _registrar.RegisteredDefinitions)
-        {
-            int offerIdx = 0;
-            foreach (var offer in def.Acquisition.TraderOffers.Where(o => o.Enabled))
-            {
-                if (RegisterTraderOffer(def.Id, offer, offerIdx))
-                    totalOffersAdded++;
-                offerIdx++;
-            }
-        }
+        int totalOffersAdded = RegisterPendingOffers();
 
         // Prevent SPT RagfairOfferGenerator from spamming "no assort found" for custom trader AkameKaga.
         // Items with CanSellOnRagfair=true still appear on Flea Market via dynamic offers and in AkameKaga's shop directly.
@@ -59,6 +49,26 @@ public sealed class CustomItemTraderAssortLoader : IOnLoad
 
         _logger.Success($"[CustomItems] 商人上架完成：已为独立商人 AkameKaga 及原版商人上架 {totalOffersAdded} 条商品。");
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Idempotent offer registration — called both at TraderRegistration+1 and PostLoad+50
+    /// so custom traders added by third-party mods also receive their stock.
+    /// </summary>
+    public int RegisterPendingOffers()
+    {
+        int added = 0;
+        foreach (var def in _registrar.RegisteredDefinitions)
+        {
+            int offerIdx = 0;
+            foreach (var offer in def.Acquisition.TraderOffers.Where(o => o.Enabled))
+            {
+                if (RegisterTraderOffer(def.Id, offer, offerIdx))
+                    added++;
+                offerIdx++;
+            }
+        }
+        return added;
     }
 
     private bool RegisterTraderOffer(string itemId, TraderOfferConfig offer, int offerIdx)
@@ -151,23 +161,30 @@ public sealed class CustomItemPostLoadCompat : IOnLoad
 {
     private readonly ISptLogger<CustomItemPostLoadCompat> _logger;
     private readonly CustomItemRegistrar _registrar;
+    private readonly CustomItemTraderAssortLoader _assortLoader;
     private readonly TemplateTable _templateTable;
     private readonly LocationTable _locationTable;
 
     public CustomItemPostLoadCompat(
         ISptLogger<CustomItemPostLoadCompat> logger,
         CustomItemRegistrar registrar,
+        CustomItemTraderAssortLoader assortLoader,
         TemplateTable templateTable,
         LocationTable locationTable)
     {
         _logger = logger;
         _registrar = registrar;
+        _assortLoader = assortLoader;
         _templateTable = templateTable;
         _locationTable = locationTable;
     }
 
     public Task OnLoadAsync(CancellationToken cancellationToken = default)
     {
+        int lateOffers = _assortLoader.RegisterPendingOffers();
+        if (lateOffers > 0)
+            _logger.Success($"[CustomItems] PostLoad 补充上架：已为第三方 Mod 自定义商人上架 {lateOffers} 条商品。");
+
         int totalSlotsInjected = 0;
 
         foreach (var def in _registrar.RegisteredDefinitions)
@@ -240,16 +257,26 @@ public sealed class CustomItemPostLoadCompat : IOnLoad
     private void RegisterLootSpawns(string itemId, string cloneFromTpl, LootSpawnConfig cfg)
     {
         var locations = _locationTable.GetDictionary();
-        var targetMaps = cfg.Maps is { Count: > 0 }
-            ? new HashSet<string>(cfg.Maps, StringComparer.OrdinalIgnoreCase)
-            : null;
+        HashSet<string>? targetMaps = null;
+        if (cfg.Maps is { Count: > 0 })
+        {
+            targetMaps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var rawMap in cfg.Maps)
+            {
+                if (string.IsNullOrWhiteSpace(rawMap)) continue;
+                var mapped = _locationTable.GetMappedKey(rawMap);
+                targetMaps.Add(mapped);
+                targetMaps.Add(rawMap);
+                targetMaps.Add(rawMap.Replace("_", ""));
+            }
+        }
 
         var newMongo = new MongoId(itemId);
         var cloneMongo = new MongoId(cloneFromTpl);
 
         foreach (var (mapName, location) in locations)
         {
-            if (targetMaps != null && !targetMaps.Contains(mapName)) continue;
+            if (targetMaps != null && !targetMaps.Contains(mapName) && !targetMaps.Contains(mapName.Replace("_", ""))) continue;
             if (location?.StaticLoot == null) continue;
 
             var relProb = cfg.RelativeProbability;

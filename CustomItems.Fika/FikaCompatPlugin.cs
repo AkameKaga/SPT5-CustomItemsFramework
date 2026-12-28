@@ -1,22 +1,28 @@
+using System.Reflection;
 using BepInEx;
 using BepInEx.Unity.IL2CPP;
 using CustomItems.Client;
+using CustomItems.Client.Services;
 using CustomItems.Fika.Packets;
+using EFT;
 using Fika.Core.Main.Components;
 using Fika.Core.Main.Utils;
 using Fika.Core.Modding;
 using Fika.Core.Modding.Events;
 using Fika.Core.Networking;
 using Fika.Core.Networking.LiteNetLib;
+using HarmonyLib;
 using UnityEngine;
 
 namespace CustomItems.Fika;
 
-[BepInPlugin("com.akamekaga.customitems.fika", "Custom Items Framework Fika Compat", "1.1.1")]
+[BepInPlugin("com.akamekaga.customitems.fika", "Custom Items Framework Fika Compat", "1.1.2")]
 [BepInDependency("com.fika.core", BepInDependency.DependencyFlags.HardDependency)]
 [BepInDependency(CustomItemsClientPlugin.PluginGuid, BepInDependency.DependencyFlags.HardDependency)]
 public sealed class FikaCompatPlugin : BasePlugin
 {
+    private Harmony? _harmony;
+
     public override void Load()
     {
         Log.LogInfo("[CustomItems.Fika] 正在加载 Project Fika 3.0 联机兼容模块...");
@@ -29,10 +35,56 @@ public sealed class FikaCompatPlugin : BasePlugin
             CustomItemsClientPlugin.Audio.LocalStageTriggered += OnLocalAudioStageTriggered;
             CustomItemsClientPlugin.Audio.LocalSessionStopped += OnLocalAudioSessionStopped;
         }
+
+        TryPatchObservedMedsController();
+    }
+
+    private void TryPatchObservedMedsController()
+    {
+        try
+        {
+            var fikaAsm = typeof(FikaBackendUtils).Assembly;
+            var obsType = fikaAsm.GetTypes().FirstOrDefault(t => t.Name == "ObservedMedsController");
+            if (obsType == null) return;
+
+            var targetMethod = AccessTools.Method(obsType, "ObservedStart")
+                               ?? AccessTools.Method(obsType, "Spawn");
+            if (targetMethod == null) return;
+
+            _harmony = new Harmony("com.akamekaga.customitems.fika.observed");
+            var postfix = typeof(FikaCompatPlugin).GetMethod(nameof(ObservedMedsStartPostfix), BindingFlags.Static | BindingFlags.NonPublic);
+            _harmony.Patch(targetMethod, postfix: new HarmonyMethod(postfix));
+            Log.LogInfo($"[CustomItems.Fika] 已挂载远程队友手持模型补丁: {obsType.FullName}.{targetMethod.Name}");
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning($"[CustomItems.Fika] 挂载 ObservedMedsController 补丁失败（不影响其他联机功能）: {ex.Message}");
+        }
+    }
+
+    private static void ObservedMedsStartPostfix(object __instance)
+    {
+        try
+        {
+            if (__instance is not Player.MedsController ctrl) return;
+            var item = ctrl.GetItem();
+            if (item == null) return;
+            var tplId = item.StringTemplateId;
+            if (CustomItemsClientPlugin.Sync == null || !CustomItemsClientPlugin.Sync.TryGetItem(tplId, out _))
+                return;
+
+            var ctrlGo = ctrl.ControllerGameObject;
+            if (ctrlGo != null)
+            {
+                CustomItemsClientPlugin.Models?.TryApplySwap(ctrlGo, tplId, ModelSlotContext.ThirdPerson);
+            }
+        }
+        catch { }
     }
 
     public override bool Unload()
     {
+        _harmony?.UnpatchSelf();
         FikaEventDispatcher.UnsubscribeEvent<FikaNetworkManagerCreatedEvent>(OnNetManagerCreated);
         FikaEventDispatcher.UnsubscribeEvent<FikaRaidStartedEvent>(OnRaidStarted);
 

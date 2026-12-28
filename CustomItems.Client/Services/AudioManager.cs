@@ -177,7 +177,7 @@ public sealed class AudioManager
                 br.ReadInt32(); // byteRate
                 br.ReadInt16(); // blockAlign
                 bitsPerSample = br.ReadInt16();
-                if (chunkSize > 16) fs.Seek(chunkSize - 16, SeekOrigin.Current);
+                if (chunkSize > 16) fs.Seek((chunkSize - 16) + (chunkSize & 1), SeekOrigin.Current);
             }
             else if (chunkId == "data")
             {
@@ -186,7 +186,7 @@ public sealed class AudioManager
             }
             else
             {
-                fs.Seek(chunkSize, SeekOrigin.Current);
+                fs.Seek(chunkSize + (chunkSize & 1), SeekOrigin.Current);
             }
         }
 
@@ -335,7 +335,7 @@ public sealed class CustomItemsAudioRunner : MonoBehaviour
 
             var src = host.AddComponent<AudioSource>();
             src.clip = clip;
-            src.volume = Mathf.Clamp(item.ClipConfig.Volume, 0f, 2f);
+            src.volume = Mathf.Clamp01(item.ClipConfig.Volume);
             src.spatialBlend = item.IsLocal ? 0f : 1f;
             src.minDistance = 1.5f;
             src.maxDistance = Math.Max(3f, item.ClipConfig.MaxDistance);

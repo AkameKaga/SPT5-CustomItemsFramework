@@ -16,7 +16,7 @@ public sealed class AssetSyncManager
         PropertyNameCaseInsensitive = true
     };
 
-    // Standard HttpClient for plain HTTP/HTTPS endpoints (avoids SPTushonka Shuffle.Unpack framing)
+    // Short timeout for manifest JSON; longer timeout for large 3D model / audio asset downloads
     private static readonly HttpClient PlainHttp = new(new HttpClientHandler
     {
         ServerCertificateCustomValidationCallback = (_, _, _, _) => true
@@ -25,8 +25,17 @@ public sealed class AssetSyncManager
         Timeout = TimeSpan.FromSeconds(10)
     };
 
+    private static readonly HttpClient AssetDownloadHttp = new(new HttpClientHandler
+    {
+        ServerCertificateCustomValidationCallback = (_, _, _, _) => true
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(120)
+    };
+
     private readonly ManualLogSource _log;
     private DateTime _lastSyncAttemptUtc = DateTime.MinValue;
+    private bool _hasSyncedSuccessfully;
 
     public string CacheRoot { get; }
     public ClientManifest CurrentManifest { get; private set; } = new();
@@ -90,7 +99,7 @@ public sealed class AssetSyncManager
                     try
                     {
                         var encoded = Uri.EscapeDataString(asset.RelativePath).Replace("%2F", "/");
-                        var bytes = PlainHttp.GetByteArrayAsync($"{baseUrl}/custom-items/api/asset/{encoded}").GetAwaiter().GetResult();
+                        var bytes = AssetDownloadHttp.GetByteArrayAsync($"{baseUrl}/custom-items/api/asset/{encoded}").GetAwaiter().GetResult();
                         if (bytes is { Length: > 0 })
                         {
                             Directory.CreateDirectory(Path.GetDirectoryName(localPath)!);
@@ -105,6 +114,7 @@ public sealed class AssetSyncManager
                 }
             }
 
+            _hasSyncedSuccessfully = true;
             _log.LogInfo($"[CustomItems] 清单同步完成：{manifest.Items.Count} 个自定义物品，{manifest.Assets.Count} 个资源（本次更新 {downloaded} 个），Hash={manifest.ManifestHash[..Math.Min(12, manifest.ManifestHash.Length)]}");
             return true;
         }
@@ -148,14 +158,25 @@ public sealed class AssetSyncManager
     public string? GetCachedAssetPath(string relativeUnderAssets)
     {
         if (string.IsNullOrWhiteSpace(relativeUnderAssets)) return null;
+        if (Path.IsPathRooted(relativeUnderAssets) || relativeUnderAssets.Contains(':')) return null;
+
         var clean = relativeUnderAssets.Replace('\\', '/').TrimStart('/');
-        if (clean.Contains("..")) return null;
-        return Path.Combine(CacheRoot, "assets", clean.Replace('/', Path.DirectorySeparatorChar));
+        if (string.IsNullOrWhiteSpace(clean) || clean.Contains("..")) return null;
+
+        var assetsRoot = Path.GetFullPath(Path.Combine(CacheRoot, "assets"));
+        var assetsRootWithSep = assetsRoot.EndsWith(Path.DirectorySeparatorChar)
+            ? assetsRoot
+            : assetsRoot + Path.DirectorySeparatorChar;
+        var full = Path.GetFullPath(Path.Combine(assetsRoot, clean.Replace('/', Path.DirectorySeparatorChar)));
+        if (!full.StartsWith(assetsRootWithSep, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return full;
     }
 
     public bool TryGetItem(string? tplId, out ClientItemEntry entry)
     {
-        if (ItemsByTpl.IsEmpty && (DateTime.UtcNow - _lastSyncAttemptUtc).TotalSeconds > 10)
+        if (!_hasSyncedSuccessfully && ItemsByTpl.IsEmpty && (DateTime.UtcNow - _lastSyncAttemptUtc).TotalSeconds > 10)
         {
             SyncFromServer();
         }

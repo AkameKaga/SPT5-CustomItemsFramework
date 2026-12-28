@@ -288,9 +288,12 @@ public sealed class CustomItemRegistrar : IOnLoad
         var slots = props.Slots.ToList();
         if (slots.Count == 0) return;
 
-        var perSlotMap = (cfg.ArmorInserts ?? new List<ArmorInsertOverride>())
-            .Where(x => !string.IsNullOrWhiteSpace(x.SlotName))
-            .ToDictionary(x => x.SlotName.Trim(), StringComparer.OrdinalIgnoreCase);
+        var perSlotMap = new Dictionary<string, ArmorInsertOverride>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ov in cfg.ArmorInserts ?? new List<ArmorInsertOverride>())
+        {
+            if (!string.IsNullOrWhiteSpace(ov.SlotName))
+                perSlotMap[ov.SlotName.Trim()] = ov;
+        }
 
         bool hasAnyInsertOverride =
             cfg.InsertUniformArmorClass.HasValue ||
@@ -386,7 +389,60 @@ public sealed class CustomItemRegistrar : IOnLoad
         }
 
         if (childList.Count > 0)
+        {
             ClonedArmorChildren[def.Id] = childList;
+            RegisterDefaultArmorPreset(def, childList);
+        }
+    }
+
+    /// <summary>
+    /// Registers a default ItemPreset in GlobalTable.ItemPresets so Flea Market (Ragfair) listings
+    /// for custom armor/helmets include all built-in soft armor inserts and default plates.
+    /// </summary>
+    private void RegisterDefaultArmorPreset(CustomItemDefinition def, List<(string SlotName, string PlateTplId)> children)
+    {
+        var presets = _globalTable.ItemPresets;
+        if (presets == null) return;
+
+        var presetHex = ItemValidator.ComputeSha256Hex($"preset_{def.Id}")[..24];
+        var presetId = new MongoId(presetHex);
+        if (presets.ContainsKey(presetId)) return;
+
+        var rootItemHex = ItemValidator.ComputeSha256Hex($"preset_root_{def.Id}")[..24];
+        var rootItemId = new MongoId(rootItemHex);
+
+        var items = new List<Item>
+        {
+            new()
+            {
+                Id = rootItemId,
+                Template = new MongoId(def.Id)
+            }
+        };
+
+        foreach (var (slotName, plateTplId) in children)
+        {
+            if (!ItemValidator.IsValidMongoId(plateTplId)) continue;
+            var childHex = ItemValidator.ComputeSha256Hex($"preset_child_{def.Id}_{slotName}_{plateTplId}")[..24];
+            items.Add(new Item
+            {
+                Id = new MongoId(childHex),
+                Template = new MongoId(plateTplId),
+                ParentId = rootItemId,
+                SlotId = slotName
+            });
+        }
+
+        presets[presetId] = new Preset
+        {
+            Id = presetId,
+            Type = "Preset",
+            ChangeWeaponName = false,
+            Name = $"{def.InternalName}_default",
+            Parent = rootItemId,
+            Encyclopedia = def.Id,
+            Items = items
+        };
     }
 
     private static void ApplyContainerOverrides(TemplateItemProperties props, ItemPropertiesConfig cfg)
@@ -471,6 +527,12 @@ public sealed class CustomItemRegistrar : IOnLoad
                         if (f.ExcludedFilter == null) continue;
                         foreach (var ex in f.ExcludedFilter) excluded.Add(ex);
                     }
+                }
+
+                if (allowed.Count == 0 && !cfg.ContainerAllowNesting)
+                {
+                    // Guard against empty whitelist rejecting every item: inherit vanilla filter instead
+                    continue;
                 }
 
                 grid.Properties.Filters = allowed.Count == 0 && cfg.ContainerAllowNesting

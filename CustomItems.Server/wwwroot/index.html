@@ -950,10 +950,12 @@ function collectForm() {
   c.handbookParentId = document.getElementById('f_handbookParentId').value.trim();
   c.customIconPath = document.getElementById('f_iconPath').value;
   c.locales = {
+    ...(c.locales || {}),
     ch: { name: document.getElementById('f_chName').value, shortName: document.getElementById('f_chShort').value, description: document.getElementById('f_chDesc').value },
     en: { name: document.getElementById('f_enName').value, shortName: document.getElementById('f_enShort').value, description: document.getElementById('f_enDesc').value }
   };
   c.properties = {
+    ...(c.properties || {}),
     weight: parseFloat(document.getElementById('p_weight').value) || 0,
     width: parseInt(document.getElementById('p_width').value) || 1,
     height: parseInt(document.getElementById('p_height').value) || 1,
@@ -972,11 +974,13 @@ function collectForm() {
   c.effects.energyDelta = numOrNull('e_energy');
   c.effects.hydrationDelta = numOrNull('e_hydration');
   c.effects.stimulatorBuffGroup = document.getElementById('e_stimGroup').value.trim();
+  const prevDmg = c.effects.damageEffects || {};
   c.effects.damageEffects = {};
   for (const d of DAMAGE_TYPES) {
+    const oldD = prevDmg[d.key] || {};
     c.effects.damageEffects[d.key] = {
       enabled: document.getElementById(`dmg_${d.key}_en`).checked,
-      delay: 0, fadeOut: 0,
+      delay: oldD.delay ?? 0, fadeOut: oldD.fadeOut ?? 0,
       duration: parseFloat(document.getElementById(`dmg_${d.key}_dur`).value) || 0,
       cost: numOrNull(`dmg_${d.key}_cost`),
       healthPenaltyMin: numOrNull(`dmg_${d.key}_pmin`),

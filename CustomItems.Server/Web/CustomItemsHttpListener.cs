@@ -104,7 +104,7 @@ public sealed class CustomItemsHttpListener : IHttpListener
                 await WriteJsonAsync(res, new
                 {
                     ok = true,
-                    frameworkVersion = "1.1.1",
+                    frameworkVersion = "1.1.2",
                     totalItems = all.Count,
                     enabledItems = all.Count(i => i.Enabled),
                     activeRegisteredIds = _registrar.ActiveRegisteredIds.ToList(),

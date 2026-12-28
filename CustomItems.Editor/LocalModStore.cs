@@ -31,7 +31,14 @@ public sealed class LocalModStore
     public LocalModStore(string sptRoot)
     {
         SptRoot = sptRoot;
-        ModRoot = Path.Combine(sptRoot, "SPT_Runtime", "user", "mods", "CustomItemsFramework");
+        var runtimeSub = Directory.Exists(Path.Combine(sptRoot, "SPT_Runtime", "user")) ||
+                         Directory.Exists(Path.Combine(sptRoot, "SPT_Runtime", "SPT_Data"))
+            ? "SPT_Runtime"
+            : (Directory.Exists(Path.Combine(sptRoot, "SPT", "user")) ||
+               Directory.Exists(Path.Combine(sptRoot, "SPT", "SPT_Data"))
+                ? "SPT"
+                : "SPT_Runtime");
+        ModRoot = Path.Combine(sptRoot, runtimeSub, "user", "mods", "CustomItemsFramework");
         EnsureDirs();
     }
 
