@@ -148,14 +148,14 @@ public partial class MainWindow : Window
     private static readonly LabeledOption[] ArmorMaterials =
     {
         new("", "继承原版默认", "Inherit Vanilla"),
-        new("Aramid", "芳纶 (Aramid)", "Aramid"),
-        new("UHMWPE", "超高分子聚乙烯 (UHMWPE)", "UHMWPE"),
-        new("Combined", "复合材料 (Combined)", "Combined"),
-        new("Titan", "钛合金 (Titan)", "Titan"),
-        new("Aluminium", "铝合金 (Aluminium)", "Aluminium"),
-        new("Ceramic", "陶瓷 (Ceramic)", "Ceramic"),
-        new("ArmoredSteel", "装甲钢 (ArmoredSteel)", "ArmoredSteel"),
-        new("Glass", "防弹玻璃 (Glass)", "Glass")
+        new("Aramid", "芳纶", "Aramid"),
+        new("UHMWPE", "超高分子聚乙烯", "UHMWPE"),
+        new("Combined", "复合材料", "Combined"),
+        new("Titan", "钛合金", "Titan"),
+        new("Aluminium", "铝合金", "Aluminium"),
+        new("Ceramic", "陶瓷", "Ceramic"),
+        new("ArmoredSteel", "装甲钢", "ArmoredSteel"),
+        new("Glass", "防弹玻璃", "Glass")
     };
 
     private static int FindArmorMaterialIndex(string? raw)
@@ -169,22 +169,22 @@ public partial class MainWindow : Window
     private static readonly LabeledOption[] DeafStrengthOptions =
     {
         new("", "继承原版默认", "Inherit Vanilla"),
-        new("None", "无隔音 (None)", "None"),
-        new("Low", "轻度隔音 (Low)", "Low"),
-        new("High", "重度闷音 (High)", "High")
+        new("None", "无隔音", "None"),
+        new("Low", "轻度隔音", "Low"),
+        new("High", "重度闷音", "High")
     };
 
     private static readonly LabeledOption[] ArmorZoneOptions =
     {
-        new("ParietalHead", "头顶 (Top)", "Top of Head"),
-        new("BackHead", "后脑 (Nape)", "Nape / BackHead"),
-        new("Ears", "耳部 (Ears)", "Ears"),
-        new("Eyes", "眼部 (Eyes)", "Eyes"),
-        new("Jaw", "下颌 (Jaws)", "Jaws"),
-        new("HeadCommon", "头部通用 (Head)", "Head Common"),
+        new("ParietalHead", "头顶", "Top of Head"),
+        new("BackHead", "后脑", "Nape"),
+        new("Ears", "耳部", "Ears"),
+        new("Eyes", "眼部", "Eyes"),
+        new("Jaw", "下颌", "Jaws"),
+        new("HeadCommon", "头部通用", "Head Common"),
         new("NeckFront", "喉部 / 前颈", "Throat / Front Neck"),
         new("NeckBack", "后颈", "Back Neck"),
-        new("RibcageUp", "上胸 (Chest)", "Upper Chest"),
+        new("RibcageUp", "上胸", "Upper Chest"),
         new("RibcageLow", "腹部 / 下胸", "Lower Chest / Stomach"),
         new("SpineTop", "上背", "Upper Back"),
         new("SpineDown", "下背", "Lower Back"),
