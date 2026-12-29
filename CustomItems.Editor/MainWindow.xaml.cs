@@ -290,12 +290,17 @@ public partial class MainWindow : Window
             _catalog.EnsureLoaded();
             Dispatcher.Invoke(() =>
             {
+                bool wasClean = !HasUnsavedChanges();
+                var prevStimBuffText = CmbStimBuffGroup.Text;
                 _traders = _catalog.GetTraders();
                 CmbStimBuffGroup.ItemsSource = _catalog.GetBuffs();
+                CmbStimBuffGroup.Text = prevStimBuffText;
                 if (_current != null)
                 {
                     RefreshCloneAndAnimCards();
                     RebuildTraderOffersPanel();
+                    RebuildCustomBuffsPanel();
+                    if (wasClean) CaptureSavedSnapshot();
                 }
 
                 if (_catalog.TotalItemCount == 0 || !string.IsNullOrEmpty(_catalog.LastError) || _store.LastLoadErrors.Count > 0)
@@ -1544,7 +1549,10 @@ public partial class MainWindow : Window
     // --- Event Handlers ---
     private void CreateNewItem_Click(object sender, RoutedEventArgs e)
     {
-        var id = ItemValidator.GenerateMongoId();
+        if (!ConfirmDiscardUnsavedChanges()) return;
+        var avoid = _catalog.GetAllVanillaItemIds();
+        foreach (var it in _allItems) avoid.Add(it.Id);
+        var id = ItemValidator.GenerateUniqueMongoId(avoid);
         _current = new CustomItemDefinition
         {
             Id = id,
@@ -1573,7 +1581,9 @@ public partial class MainWindow : Window
         if (_current == null) return;
         CollectFormToCurrent();
         var copy = CloneJson(_current);
-        copy.Id = ItemValidator.GenerateMongoId();
+        var avoid = _catalog.GetAllVanillaItemIds();
+        foreach (var it in _allItems) avoid.Add(it.Id);
+        copy.Id = ItemValidator.GenerateUniqueMongoId(avoid);
         copy.InternalName += "_copy";
         if (copy.Locales.TryGetValue("ch", out var ch)) ch.Name += " (副本)";
         _current = copy;

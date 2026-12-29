@@ -1,4 +1,6 @@
 using System.IO.Compression;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Text;
 using System.Text.Json;
 using CustomItems.Editor;
@@ -251,6 +253,116 @@ RunTest("LocalModStore.ScanProfilesHoldingItem: detects references without modif
     {
         if (Directory.Exists(root)) Directory.Delete(root, true);
     }
+});
+
+// 6. UTF-8 BOM JSON & ZIP import compatibility
+RunTest("LocalModStore: imports UTF-8 BOM prefixed single JSON, JSON array, and ZIP JSON entries cleanly", () =>
+{
+    var root = Path.Combine(Path.GetTempPath(), $"cif_bom_{Guid.NewGuid():N}");
+    var bomZip = Path.Combine(Path.GetTempPath(), $"cif_bom_pkg_{Guid.NewGuid():N}.zip");
+    var utf8Bom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+    try
+    {
+        var store = new LocalModStore(root);
+        var item1 = MakeValidItem("696999000000000000000021");
+        var item2 = MakeValidItem("696999000000000000000022");
+        var item3 = MakeValidItem("696999000000000000000023");
+
+        Assert(store.ImportItemsFromJson("\uFEFF" + JsonSerializer.Serialize(item1)) == 1, "UTF-8 BOM single JSON object should import 1 item");
+        Assert(store.ImportItemsFromJson("\uFEFF   " + JsonSerializer.Serialize(new[] { item2 })) == 1, "UTF-8 BOM JSON array should import 1 item");
+
+        using (var z = ZipFile.Open(bomZip, ZipArchiveMode.Create))
+        {
+            var e = z.CreateEntry("items/surgery/696999000000000000000023.json");
+            using var sw = new StreamWriter(e.Open(), utf8Bom);
+            sw.Write(JsonSerializer.Serialize(item3));
+        }
+        var (zipItems, _) = store.ImportPackageZip(bomZip);
+        Assert(zipItems == 1, "UTF-8 BOM JSON inside ZIP should import 1 item");
+        Assert(store.LoadAllItems().Count == 3, "Store should contain all 3 BOM-imported items");
+    }
+    finally
+    {
+        if (File.Exists(bomZip)) File.Delete(bomZip);
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+    }
+});
+
+// 7. Universal SPT 5.0.x PE baseline & forbidden 5.0.1-only MemberRef guard
+RunTest("Universal SPT 5.0.x Binary Guard: built Server/Client/Fika DLLs match 5.0.0 AssemblyRef baseline and avoid 5.0.1-only IL symbols", () =>
+{
+    var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
+    var config = AppContext.BaseDirectory.Contains($"{Path.DirectorySeparatorChar}Debug{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+        ? "Debug"
+        : "Release";
+
+    var targets = new[]
+    {
+        Path.Combine(repoRoot, "CustomItems.Server", "bin", config, "net10.0", "CustomItems.Server.dll"),
+        Path.Combine(repoRoot, "CustomItems.Client", "bin", config, "net10.0", "CustomItems.Client.dll"),
+        Path.Combine(repoRoot, "CustomItems.Fika", "bin", config, "net10.0", "CustomItems.Fika.dll")
+    };
+
+    var maxAllowedVersions = new Dictionary<string, Version>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["SPTarkov.Server.Core"] = new Version(5, 0, 0, 0),
+        ["SPTarkov.Common"] = new Version(5, 0, 0, 0),
+        ["SPTarkov.DI"] = new Version(5, 0, 0, 0),
+        ["SPTushonka.Common"] = new Version(5, 0, 0, 0),
+        ["0Harmony"] = new Version(2, 10, 2, 0),
+        ["Il2CppInterop.Runtime"] = new Version(1, 6, 0, 0),
+        ["Il2CppInterop.Common"] = new Version(1, 6, 0, 0)
+    };
+
+    int checkedCount = 0;
+    foreach (var dll in targets)
+    {
+        if (!File.Exists(dll)) continue;
+        checkedCount++;
+        string dllName = Path.GetFileName(dll);
+        using var fs = File.OpenRead(dll);
+        using var pe = new PEReader(fs);
+        var md = pe.GetMetadataReader();
+
+        foreach (var arh in md.AssemblyReferences)
+        {
+            var ar = md.GetAssemblyReference(arh);
+            string name = md.GetString(ar.Name);
+            Assert(!name.Equals("UnityEngine.MathematicsModule", StringComparison.OrdinalIgnoreCase) &&
+                   !name.Equals("Unity.Mathematics", StringComparison.OrdinalIgnoreCase),
+                $"{dllName} must not emit AssemblyRef to {name} (breaks cross-5.0.x compatibility)");
+
+            if (maxAllowedVersions.TryGetValue(name, out var maxVer))
+            {
+                Assert(ar.Version <= maxVer, $"{dllName} references {name} {ar.Version} > 5.0.0 baseline {maxVer}");
+            }
+        }
+
+        foreach (var mrh in md.MemberReferences)
+        {
+            var mr = md.GetMemberReference(mrh);
+            string memberName = md.GetString(mr.Name);
+            if (mr.Parent.Kind != HandleKind.TypeReference) continue;
+            var tr = md.GetTypeReference((TypeReferenceHandle)mr.Parent);
+            string typeName = md.GetString(tr.Name);
+
+            // Il2CppObjectBase.op_Equality / op_Inequality only exists in Il2CppInterop 1.6.30 (SPT 5.0.1), missing in 1.6.0 (SPT 5.0.0)!
+            if (typeName == "Il2CppObjectBase")
+            {
+                Assert(memberName != "op_Equality" && memberName != "op_Inequality",
+                    $"{dllName} calls Il2CppObjectBase.{memberName}, which throws MissingMethodException on SPT 5.0.0!");
+            }
+
+            // FikaGlobals.get_NetworkManager is absent in older Fika 3.0 builds on SPT 5.0.0BE
+            if (typeName == "FikaGlobals")
+            {
+                Assert(memberName != "get_NetworkManager",
+                    $"{dllName} calls FikaGlobals.NetworkManager, which is missing on older Fika 3.0 builds!");
+            }
+        }
+    }
+
+    Assert(checkedCount == 3, $"Expected all 3 target DLLs to be built in {config}, found {checkedCount}");
 });
 
 Console.WriteLine($"=== Tests Completed: {passed} passed, {failed} failed ===");

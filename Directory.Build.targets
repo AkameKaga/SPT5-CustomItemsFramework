@@ -1,0 +1,113 @@
+<Project>
+  <!-- Post-build ECMA-335 AssemblyRef baseline normalizer:
+       Ensures binaries compiled on ANY SPT 5.0.x machine (5.0.0, 5.0.1, 5.0.2, ...)
+       clamp their referenced SPT / BepInEx / Harmony / Il2CppInterop AssemblyRef versions
+       to the SPT 5.0.0 baseline so a single universal release binary runs across ALL SPT 5.0.x versions! -->
+  <PropertyGroup>
+    <_CifSrmPath>$(MSBuildToolsPath)\Sdks\Microsoft.NET.Sdk\tools\net472\System.Reflection.Metadata.dll</_CifSrmPath>
+    <_CifSrmPath Condition="!Exists('$(_CifSrmPath)')">$(MSBuildToolsPath)\System.Reflection.Metadata.dll</_CifSrmPath>
+    <_CifSciPath>$(MSBuildToolsPath)\Sdks\Microsoft.NET.Sdk\tools\net472\System.Collections.Immutable.dll</_CifSciPath>
+    <_CifSciPath Condition="!Exists('$(_CifSciPath)')">$(MSBuildToolsPath)\System.Collections.Immutable.dll</_CifSciPath>
+  </PropertyGroup>
+
+  <UsingTask TaskName="ClampSpt50xBaselineAssemblyRefs"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <AssemblyPath ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Reference Include="$(_CifSrmPath)" Condition="Exists('$(_CifSrmPath)')" />
+      <Reference Include="$(_CifSciPath)" Condition="Exists('$(_CifSciPath)')" />
+      <Using Namespace="System" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Reflection.Metadata" />
+      <Using Namespace="System.Reflection.Metadata.Ecma335" />
+      <Using Namespace="System.Reflection.PortableExecutable" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        if (string.IsNullOrWhiteSpace(AssemblyPath) || !File.Exists(AssemblyPath))
+            return true;
+
+        var baselines = new Dictionary<string, Version>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["SPTarkov.Server.Core"] = new Version(5, 0, 0, 0),
+            ["SPTarkov.Common"] = new Version(5, 0, 0, 0),
+            ["SPTarkov.DI"] = new Version(5, 0, 0, 0),
+            ["SPTushonka.Common"] = new Version(5, 0, 0, 0),
+            ["0Harmony"] = new Version(2, 10, 2, 0),
+            ["Il2CppInterop.Runtime"] = new Version(1, 6, 0, 0),
+            ["Il2CppInterop.Common"] = new Version(1, 6, 0, 0)
+        };
+
+        byte[] bytes = File.ReadAllBytes(AssemblyPath);
+        var edits = new List<Tuple<int, Version, string, Version>>();
+
+        using (var ms = new MemoryStream(bytes, writable: false))
+        using (var pe = new PEReader(ms))
+        {
+            if (!pe.HasMetadata || pe.PEHeaders.CorHeader == null)
+                return true;
+
+            var md = pe.GetMetadataReader();
+            int mdRva = pe.PEHeaders.CorHeader.MetadataDirectory.RelativeVirtualAddress;
+            var section = pe.PEHeaders.SectionHeaders.First(s =>
+                mdRva >= s.VirtualAddress &&
+                mdRva < s.VirtualAddress + Math.Max(s.VirtualSize, s.SizeOfRawData));
+            int mdFileOffset = section.PointerToRawData + (mdRva - section.VirtualAddress);
+
+            int tableOffsetInMd = md.GetTableMetadataOffset(TableIndex.AssemblyRef);
+            int rowSize = md.GetTableRowSize(TableIndex.AssemblyRef);
+            int rowCount = md.GetTableRowCount(TableIndex.AssemblyRef);
+
+            for (int row = 1; row <= rowCount; row++)
+            {
+                var ar = md.GetAssemblyReference(MetadataTokens.AssemblyReferenceHandle(row));
+                var name = md.GetString(ar.Name);
+                if (baselines.TryGetValue(name, out var targetVer) && ar.Version > targetVer)
+                {
+                    int rowFileOffset = mdFileOffset + tableOffsetInMd + (row - 1) * rowSize;
+                    ushort maj = BitConverter.ToUInt16(bytes, rowFileOffset);
+                    ushort min = BitConverter.ToUInt16(bytes, rowFileOffset + 2);
+                    ushort bld = BitConverter.ToUInt16(bytes, rowFileOffset + 4);
+                    ushort rev = BitConverter.ToUInt16(bytes, rowFileOffset + 6);
+                    if (maj != ar.Version.Major || min != ar.Version.Minor || bld != ar.Version.Build || rev != ar.Version.Revision)
+                        throw new InvalidOperationException($"AssemblyRef offset verification mismatch for {name} in {AssemblyPath}");
+
+                    edits.Add(Tuple.Create(rowFileOffset, targetVer, name, ar.Version));
+                }
+            }
+        }
+
+        if (edits.Count == 0)
+            return true;
+
+        foreach (var e in edits)
+        {
+            Array.Copy(BitConverter.GetBytes((ushort)e.Item2.Major), 0, bytes, e.Item1, 2);
+            Array.Copy(BitConverter.GetBytes((ushort)e.Item2.Minor), 0, bytes, e.Item1 + 2, 2);
+            Array.Copy(BitConverter.GetBytes((ushort)e.Item2.Build), 0, bytes, e.Item1 + 4, 2);
+            Array.Copy(BitConverter.GetBytes((ushort)e.Item2.Revision), 0, bytes, e.Item1 + 6, 2);
+            Log.LogMessage(MessageImportance.Normal, $"[SPT 5.0.x Universal] {Path.GetFileName(AssemblyPath)}: clamped {e.Item3} {e.Item4} -> {e.Item2}");
+        }
+
+        File.WriteAllBytes(AssemblyPath, bytes);
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <!-- Clamp IntermediateAssembly right after CoreCompile so CopyFilesToOutputDirectory,
+       incremental builds, and dotnet publish all propagate the 5.0.0-baseline binary cleanly. -->
+  <Target Name="NormalizeSpt50xIntermediateAssemblyRefs"
+          AfterTargets="CoreCompile"
+          Condition="('$(RequiresSptServer)' == 'true' or '$(RequiresSptClient)' == 'true' or '$(RequiresFika)' == 'true') and '@(IntermediateAssembly)' != ''">
+    <ClampSpt50xBaselineAssemblyRefs AssemblyPath="%(IntermediateAssembly.FullPath)" />
+  </Target>
+
+  <Target Name="NormalizeSpt50xBaselineAssemblyRefs"
+          AfterTargets="AfterBuild"
+          Condition="'$(RequiresSptServer)' == 'true' or '$(RequiresSptClient)' == 'true' or '$(RequiresFika)' == 'true'">
+    <ClampSpt50xBaselineAssemblyRefs AssemblyPath="$(TargetPath)" />
+  </Target>
+</Project>

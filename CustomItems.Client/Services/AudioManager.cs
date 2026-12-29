@@ -22,6 +22,9 @@ public sealed class AudioManager
     private ushort _localSeqCounter;
     private readonly ConcurrentDictionary<long, ushort> _sessionSeqMap = new();
 
+    /// <summary>When true (in active Fika multiplayer raid), non-local audio is driven exclusively by CustomItemAudioPacket to prevent duplicate playback.</summary>
+    public bool ExternalRemoteAudioSyncActive { get; set; }
+
     /// <summary>Raised when the local player triggers a custom item audio stage (legacy signature).</summary>
     public event Action<string, string>? LocalStageTriggered;
 
@@ -123,10 +126,17 @@ public sealed class AudioManager
         return false;
     }
 
-    public void StoreLoadedClip(string audioRelPath, AudioClip clip)
+    public AudioClip StoreLoadedClip(string audioRelPath, AudioClip clip)
     {
+        if (_clipCache.TryGetValue(audioRelPath, out var existing) && existing != null)
+        {
+            if (existing != clip)
+                try { UnityEngine.Object.Destroy(clip); } catch { }
+            return existing;
+        }
         clip.hideFlags = HideFlags.DontUnloadUnusedAsset;
         _clipCache[audioRelPath] = clip;
+        return clip;
     }
 
     public AudioClip? GetOrLoadClip(string audioRelPath, out bool pendingAsyncOgg)
@@ -382,8 +392,8 @@ public sealed class CustomItemsAudioRunner : MonoBehaviour
                     var clip = DownloadHandlerAudioClip.GetContent(ol.Request);
                     if (clip != null)
                     {
-                        _manager?.StoreLoadedClip(ol.Play.ClipConfig.AudioPath, clip);
-                        PlayClipNow(ol.Play, clip);
+                        var finalClip = _manager != null ? _manager.StoreLoadedClip(ol.Play.ClipConfig.AudioPath, clip) : clip;
+                        PlayClipNow(ol.Play, finalClip);
                     }
                 }
                 else

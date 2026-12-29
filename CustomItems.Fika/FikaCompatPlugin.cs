@@ -32,6 +32,8 @@ public sealed class FikaCompatPlugin : BasePlugin
         Log.LogInfo($"[CustomItems.Fika] 正在加载 Project Fika 3.0 联机兼容模块 v{SchemaConstants.FrameworkVersion}...");
 
         FikaEventDispatcher.SubscribeEvent<FikaNetworkManagerCreatedEvent>(OnNetManagerCreated);
+        FikaEventDispatcher.SubscribeEvent<FikaNetworkManagerDestroyedEvent>(OnNetManagerDestroyed);
+        FikaEventDispatcher.SubscribeEvent<FikaGameEndedEvent>(OnGameEnded);
         FikaEventDispatcher.SubscribeEvent<FikaRaidStartedEvent>(OnRaidStarted);
 
         if (CustomItemsClientPlugin.Audio != null)
@@ -111,10 +113,13 @@ public sealed class FikaCompatPlugin : BasePlugin
         _harmony?.UnpatchSelf();
         _netManager = null;
         FikaEventDispatcher.UnsubscribeEvent<FikaNetworkManagerCreatedEvent>(OnNetManagerCreated);
+        FikaEventDispatcher.UnsubscribeEvent<FikaNetworkManagerDestroyedEvent>(OnNetManagerDestroyed);
+        FikaEventDispatcher.UnsubscribeEvent<FikaGameEndedEvent>(OnGameEnded);
         FikaEventDispatcher.UnsubscribeEvent<FikaRaidStartedEvent>(OnRaidStarted);
 
         if (CustomItemsClientPlugin.Audio != null)
         {
+            CustomItemsClientPlugin.Audio.ExternalRemoteAudioSyncActive = false;
             CustomItemsClientPlugin.Audio.LocalStageTriggeredWithSeq -= OnLocalAudioStageTriggered;
             CustomItemsClientPlugin.Audio.LocalSessionStoppedWithSeq -= OnLocalAudioSessionStopped;
         }
@@ -124,6 +129,9 @@ public sealed class FikaCompatPlugin : BasePlugin
     private void OnNetManagerCreated(FikaNetworkManagerCreatedEvent e)
     {
         _netManager = e.Manager;
+        if (CustomItemsClientPlugin.Audio != null)
+            CustomItemsClientPlugin.Audio.ExternalRemoteAudioSyncActive = !FikaBackendUtils.IsSinglePlayer;
+
         if (FikaBackendUtils.IsServer)
         {
             e.Manager.RegisterPacket<ManifestHashPacket, NetPeer>(OnManifestHashReceivedServer);
@@ -136,6 +144,17 @@ public sealed class FikaCompatPlugin : BasePlugin
             e.Manager.RegisterPacket<ManifestMismatchNoticePacket>(OnManifestMismatchReceivedClient);
             e.Manager.RegisterPacket<CustomItemAudioPacket>(OnAudioPacketReceivedClient);
         }
+    }
+
+    private void OnNetManagerDestroyed(FikaNetworkManagerDestroyedEvent e) => ResetNetManagerState();
+
+    private void OnGameEnded(FikaGameEndedEvent e) => ResetNetManagerState();
+
+    private void ResetNetManagerState()
+    {
+        _netManager = null;
+        if (CustomItemsClientPlugin.Audio != null)
+            CustomItemsClientPlugin.Audio.ExternalRemoteAudioSyncActive = false;
     }
 
     private void OnRaidStarted(FikaRaidStartedEvent e)
@@ -282,7 +301,7 @@ public sealed class FikaCompatPlugin : BasePlugin
             remotePlayer != null)
         {
             pos = remotePlayer.Position;
-            followTarget = remotePlayer.Transform?.Original;
+            followTarget = remotePlayer.transform;
         }
 
         CustomItemsClientPlugin.Audio?.TriggerStage(remoteSessionId, packet.ItemTpl, packet.Stage, pos, isLocalPlayer: false, followTarget);

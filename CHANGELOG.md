@@ -2,7 +2,13 @@
 
 ## [1.1.2-audit-fix] (Branch: `fix/comprehensive-audit`)
 
-### P0 — Critical Stability, Memory & Security Fixes
+### P0 — Critical Stability, Memory, Security & Universal SPT 5.0.x Binary Fixes
+- **Universal SPT `5.0.x` Single-Binary Compatibility (`SPT50X-01`)**:
+  - **Root Causes Why 5.0.1 Builds Failed on SPT 5.0.0**:
+    1. Compiling on SPT 5.0.1 embedded `AssemblyRef` `SPTarkov.Server.Core 5.0.1.0`, `0Harmony 2.16.1.0`, `Il2CppInterop.Runtime 1.6.30.0`, `SPTushonka.Common 5.0.1.0`, causing SPT 5.0.0's `ModValidator.ValidateCoreAssemblyReference` (`5.0.1 > 5.0.0`) and .NET `AssemblyLoadContext` to reject loading.
+    2. `Il2CppObjectBase.op_Equality` / `op_Inequality` exists in `Il2CppInterop.Runtime 1.6.30.0` (5.0.1) but does **not** exist in `1.6.0.0` (5.0.0), causing `MissingMethodException` at runtime whenever `== null` / `!= null` was compiled on `Item`, `ItemIcon`, `MedsInHandsOperation`, or `AnimationEventsEmitter`.
+    3. `ModMetadata.SptVersion = new("~5.0.0")` rejected `5.0.0-BLEEDINGEDGEMODS` prerelease builds.
+  - **Fixes**: Added `Directory.Build.targets` (`ClampSpt50xBaselineAssemblyRefs`) to automatically normalize PE `AssemblyRef` versions post-compile (`obj\` + `bin\`) to the `5.0.0` baseline (`5.0.0.0` / `2.10.2.0` / `1.6.0.0`); replaced all `Il2CppObjectBase` `==`/`!=` checks in `FrameworkPatches` with `IsIl2CppNull` (`obj is null || obj.Pointer == IntPtr.Zero`); switched `player.Transform?.Original` to `Component.transform` so zero `UnityEngine.MathematicsModule` / `Unity.Mathematics` references are emitted; updated `ModMetadata.SptVersion` to `~5.0.0 || ~5.0.0-0`. Verified all 746 methods across all 4 DLLs via CoreCLR RyuJIT (`RuntimeHelpers.PrepareMethod`) against both SPT 5.0.0 and SPT 5.0.1.
 - **SPT 5.0.0 IL2CPP Session Tracking (`CLIENT-01`)**: Replaced `ctrl.GetHashCode()` with native `ctrl.Pointer` (`long`) in `FrameworkPatches.MedsLifecyclePatch` and `AudioManager`. Fixes duplicate overlapping audio, un-stoppable interrupted audio, and permanently muted pooled `AudioSource`s on SPT 5.0.0 (`BepInEx 6.0.0-be.788` where `Il2CppObjectBase` does not override `GetHashCode`).
 - **3D OBJ Material Leak, Null Shader Crash & High-Poly Mesh Support (`CLIENT-02`)**: Added `_materialCache` in `ModelSwapManager` so `DontUnloadUnusedAsset` materials are reused instead of leaked per spawn; added null-shader fallback protection in `ObjMeshLoader.CreateSafeEftMaterial`; automatically enabled `IndexFormat.UInt32` for `.obj` meshes with >65,535 vertices.
 - **Transactional Secure ZIP Import/Export (`ZIP-01`)**: Rewrote `LocalModStore.ImportPackageZip` as a two-phase staged transaction with Zip-Bomb limits (max 500 entries, 128 MB/file, 512 MB total), strict trailing-separator path-traversal guard, asset folder & extension allowlists (`icons/audio/models/textures`), automatic backup of overwritten files, and zero-mutation rollback on failure. Fixed `ExportPackageZip` to include `CustomIconPath` icons.
@@ -16,5 +22,11 @@
 - **HTTP API Security (`SERVER-04`)**: Changed `IsLocalRequest` to fail-closed when `RemoteIpAddress == null`; added 10 MB JSON import / 128 MB asset upload limits and folder/extension allowlists.
 - **Editor & Web UI Completeness (`SERVER-01`, `SERVER-03`, `SERVER-05`, `EDITOR-01`, `EDITOR-02`)**: Added custom icon import/preview, bilingual CH/EN fields, `ItemSound` dropdown, `AbsoluteValue` checkbox, dynamic `BuffType` support preserving `RemoveAllBloodLosses`, unsaved-changes confirmation dialog, vanilla ID collision validation, and read-only local profile reference scanning on delete. Fixed Web UI `CustomBuffs` to preserve `skillName` and `absoluteValue`.
 
+- **Second-Pass Code Review Hardening (`REVIEW-01..07`)**:
+  - Prevented duplicate remote human player 3D audio in Fika raids when both `ObservedMedsController` Harmony patch and `CustomItemAudioPacket` fire, while preserving AI bot (`player.IsAI`) 3D custom audio and resetting state cleanly on `FikaNetworkManagerDestroyedEvent` / `FikaGameEndedEvent`.
+  - Destroyed duplicate concurrently-loaded async OGG `AudioClip` instances in `AudioManager.StoreLoadedClip` to prevent native audio memory leaks.
+  - Preserved `CmbStimBuffGroup.Text` and clean dirty-tracking snapshot across background `OfflineCatalog.EnsureLoaded()` hydration in `MainWindow.xaml.cs`, added unsaved-changes guard to `CreateNewItem_Click`, and switched `CreateNewItem_Click` / `DuplicateItem_Click` / `GET /api/generate-id` to collision-checked `GenerateUniqueMongoId`.
+  - Added UTF-8 BOM (`\uFEFF`) stripping across JSON/ZIP imports in `LocalModStore` and `CustomItemsHttpListener`, plus 10 MB body size limits on `POST /custom-items/api/items` and `POST /custom-items/api/categories`.
+
 ### Automated Tests
-- Added `CustomItems.Tests` covering `ItemValidator`, sample validation, `GameplaySignature`, path-traversal/allowlist security, ZIP export/import roundtrip & rollback, and read-only profile scanning.
+- Added `CustomItems.Tests` (10 test suites) covering `ItemValidator`, sample validation, `GameplaySignature`, path-traversal/allowlist security, ZIP export/import roundtrip & rollback, read-only profile scanning, UTF-8 BOM JSON/ZIP import, and universal SPT `5.0.x` PE `AssemblyRef` / forbidden `MemberRef` binary verification.

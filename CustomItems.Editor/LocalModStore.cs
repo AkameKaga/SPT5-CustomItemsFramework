@@ -222,14 +222,15 @@ public sealed class LocalModStore
     public int ImportItemsFromJson(string json, ISet<string>? reservedIds = null)
     {
         int count = 0;
-        if (json.TrimStart().StartsWith('['))
+        var clean = json.TrimStart('\uFEFF').TrimStart();
+        if (clean.StartsWith('['))
         {
-            var list = JsonSerializer.Deserialize<List<CustomItemDefinition>>(json, JsonOpts) ?? new();
+            var list = JsonSerializer.Deserialize<List<CustomItemDefinition>>(clean, JsonOpts) ?? new();
             foreach (var it in list) if (SaveItem(it, false, reservedIds).ok) count++;
         }
         else
         {
-            var single = JsonSerializer.Deserialize<CustomItemDefinition>(json, JsonOpts);
+            var single = JsonSerializer.Deserialize<CustomItemDefinition>(clean, JsonOpts);
             if (single != null && SaveItem(single, false, reservedIds).ok) count++;
         }
         return count;
@@ -335,7 +336,7 @@ public sealed class LocalModStore
                         (norm.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && !norm.Contains('/')))
                     {
                         var jsonBytes = ReadEntryBounded(entry, MaxZipJsonFileBytes, ref totalExtractedBytes);
-                        var jsonText = System.Text.Encoding.UTF8.GetString(jsonBytes);
+                        var jsonText = System.Text.Encoding.UTF8.GetString(jsonBytes).TrimStart('\uFEFF');
                         var item = JsonSerializer.Deserialize<CustomItemDefinition>(jsonText, JsonOpts)
                                    ?? throw new InvalidDataException($"压缩包内 JSON 反序列化为空: {entry.FullName}");
                         item.Id = string.IsNullOrWhiteSpace(item.Id)

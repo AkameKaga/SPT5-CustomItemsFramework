@@ -8,6 +8,7 @@ using EFT.InventoryLogic;
 using EFT.UI.DragAndDrop;
 using EFT.UI.WeaponModding;
 using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes;
 using UnityEngine;
 
 namespace CustomItems.Client.Patches;
@@ -24,6 +25,18 @@ namespace CustomItems.Client.Patches;
 /// </summary>
 public static class FrameworkPatches
 {
+    /// <summary>
+    /// Universal IL2CPP null check that NEVER emits Il2CppObjectBase.op_Equality / op_Inequality
+    /// (which does not exist in SPT 5.0.0's Il2CppInterop.Runtime 1.6.0.0) while checking native Pointer != 0.
+    /// </summary>
+    private static bool IsIl2CppNull(Il2CppObjectBase? obj) =>
+        obj is null || obj.Pointer == IntPtr.Zero;
+
+    private static bool ShouldSkipNonLocalAudio(bool isLocal, Player? player) =>
+        !isLocal &&
+        CustomItemsClientPlugin.Audio?.ExternalRemoteAudioSyncActive == true &&
+        (player == null || !player.IsAI);
+
     public static void ApplyAll(Harmony harmony)
     {
         harmony.PatchAll(typeof(IconPatch));
@@ -39,7 +52,7 @@ public static class FrameworkPatches
         [HarmonyPostfix]
         public static void Postfix(Item item, ref ItemIcon __result)
         {
-            if (item == null || __result == null) return;
+            if (IsIl2CppNull(item) || IsIl2CppNull(__result)) return;
             var tplId = item.StringTemplateId;
             int w = 1, h = 1;
             try
@@ -85,7 +98,7 @@ public static class FrameworkPatches
         [HarmonyPatch(typeof(Player.MedsController.MedsInHandsOperation), nameof(Player.MedsController.MedsInHandsOperation.Start))]
         public static void OnOperationStartPostfix(Player.MedsController.MedsInHandsOperation __instance)
         {
-            if (__instance != null && __instance._controller != null)
+            if (!IsIl2CppNull(__instance) && __instance._controller != null)
                 HandleStart(__instance._controller);
         }
 
@@ -98,14 +111,15 @@ public static class FrameworkPatches
                 if (sessionId == 0) return;
 
                 var item = ctrl.GetItem();
-                if (item == null) return;
+                if (IsIl2CppNull(item)) return;
                 var tplId = item.StringTemplateId;
                 if (CustomItemsClientPlugin.Sync == null || !CustomItemsClientPlugin.Sync.TryGetItem(tplId, out _))
                     return;
 
                 var player = ctrl._player;
                 bool isLocal = player != null && player.IsYourPlayer;
-                long emitterPtr = ctrl.AnimationEventsEmitter != null ? ctrl.AnimationEventsEmitter.Pointer.ToInt64() : 0;
+                var emitter = ctrl.AnimationEventsEmitter;
+                long emitterPtr = !IsIl2CppNull(emitter) ? emitter.Pointer.ToInt64() : 0;
 
                 var info = new ActiveSessionInfo
                 {
@@ -136,10 +150,13 @@ public static class FrameworkPatches
                     CustomItemsClientPlugin.Models?.MuteVanillaAudioSources(ctrlGo);
                 }
 
-                // 3. Trigger Start stage custom audio (Action stage is triggered on actual animation event!)
-                Vector3? pos = player != null ? player.Position : null;
-                Transform? follow = !isLocal && player != null ? player.Transform?.Original : null;
-                CustomItemsClientPlugin.Audio?.TriggerStage(sessionId, tplId, "Start", pos, isLocal, follow);
+                // 3. Trigger Start stage custom audio (skip remote human players when Fika packet sync is active; keep local & AI bots)
+                if (!ShouldSkipNonLocalAudio(isLocal, player))
+                {
+                    Vector3? pos = player != null ? player.Position : null;
+                    Transform? follow = !isLocal && player != null ? player.transform : null;
+                    CustomItemsClientPlugin.Audio?.TriggerStage(sessionId, tplId, "Start", pos, isLocal, follow);
+                }
             }
             catch (Exception ex)
             {
@@ -160,8 +177,11 @@ public static class FrameworkPatches
             if (info.ActionTriggered) return;
             info.ActionTriggered = true;
 
+            if (ShouldSkipNonLocalAudio(info.IsLocal, info.Player))
+                return;
+
             Vector3? pos = info.Player != null ? info.Player.Position : null;
-            Transform? follow = !info.IsLocal && info.Player != null ? info.Player.Transform?.Original : null;
+            Transform? follow = !info.IsLocal && info.Player != null ? info.Player.transform : null;
             CustomItemsClientPlugin.Audio?.TriggerStage(info.SessionId, info.TplId, "Action", pos, info.IsLocal, follow);
         }
 
@@ -171,17 +191,21 @@ public static class FrameworkPatches
         {
             try
             {
-                var ctrl = __instance?._controller;
+                if (IsIl2CppNull(__instance)) return;
+                var ctrl = __instance._controller;
                 if (ctrl == null) return;
                 var item = ctrl.GetItem();
-                if (item == null) return;
+                if (IsIl2CppNull(item)) return;
                 var player = ctrl._player;
                 bool isLocal = player != null && player.IsYourPlayer;
-                Vector3? pos = player != null ? player.Position : null;
-                Transform? follow = !isLocal && player != null ? player.Transform?.Original : null;
                 long sessionId = GetNativeSessionId(ctrl);
                 CompletedSessions[sessionId] = 1;
-                CustomItemsClientPlugin.Audio?.TriggerStage(sessionId, item.StringTemplateId, "End", pos, isLocal, follow);
+                if (!ShouldSkipNonLocalAudio(isLocal, player))
+                {
+                    Vector3? pos = player != null ? player.Position : null;
+                    Transform? follow = !isLocal && player != null ? player.transform : null;
+                    CustomItemsClientPlugin.Audio?.TriggerStage(sessionId, item.StringTemplateId, "End", pos, isLocal, follow);
+                }
             }
             catch { }
         }
@@ -206,7 +230,10 @@ public static class FrameworkPatches
                 if (info.EmitterPtr != 0)
                     SessionsByEmitter.TryRemove(info.EmitterPtr, out _);
 
-                CustomItemsClientPlugin.Audio?.StopSession(sessionId, info.TplId, info.IsLocal, preserveEndStage: completedNormally);
+                if (!ShouldSkipNonLocalAudio(info.IsLocal, info.Player))
+                {
+                    CustomItemsClientPlugin.Audio?.StopSession(sessionId, info.TplId, info.IsLocal, preserveEndStage: completedNormally);
+                }
 
                 var ctrlGo = ctrl.ControllerGameObject;
                 if (ctrlGo != null)
@@ -226,7 +253,7 @@ public static class FrameworkPatches
         {
             try
             {
-                if (__instance == null) return;
+                if (IsIl2CppNull(__instance)) return;
                 MedsLifecyclePatch.TryTriggerActionForEmitter(__instance.Pointer.ToInt64(), functionName);
             }
             catch { }
@@ -242,7 +269,7 @@ public static class FrameworkPatches
         {
             try
             {
-                if (__instance == null || item == null) return;
+                if (__instance == null || IsIl2CppNull(item)) return;
                 CustomItemsClientPlugin.Models?.TryApplySwap(__instance.gameObject, item.StringTemplateId, ModelSlotContext.Dropped);
             }
             catch { }
@@ -271,7 +298,7 @@ public static class FrameworkPatches
             {
                 if (__instance == null || itemGameObject == null) return;
                 var item = __instance._currentItem;
-                if (item == null) return;
+                if (IsIl2CppNull(item)) return;
                 CustomItemsClientPlugin.Models?.TryApplySwap(itemGameObject, item.StringTemplateId, ModelSlotContext.Stash);
             }
             catch { }

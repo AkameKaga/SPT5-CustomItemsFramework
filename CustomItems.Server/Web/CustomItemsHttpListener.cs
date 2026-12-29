@@ -124,10 +124,12 @@ public sealed class CustomItemsHttpListener : IHttpListener
                 return;
             }
 
-            // 4. Generate new MongoId
+            // 4. Generate new MongoId (collision-checked against vanilla & custom IDs)
             if (path.Equals("/custom-items/api/generate-id", StringComparison.OrdinalIgnoreCase) && method == "GET")
             {
-                await WriteJsonAsync(res, new { ok = true, id = ItemValidator.GenerateMongoId() }, cancellationToken);
+                var avoid = BuildReservedTemplateIds();
+                foreach (var it in _repo.LoadAllItems()) avoid.Add(it.Id);
+                await WriteJsonAsync(res, new { ok = true, id = ItemValidator.GenerateUniqueMongoId(avoid) }, cancellationToken);
                 return;
             }
 
@@ -142,7 +144,9 @@ public sealed class CustomItemsHttpListener : IHttpListener
                 if (method == "POST")
                 {
                     if (!IsLocalRequest(context)) { res.StatusCode = 403; await WriteJsonAsync(res, new { ok = false, error = "管理写操作仅允许本机访问" }, cancellationToken); return; }
-                    var cats = await JsonSerializer.DeserializeAsync<List<CategoryDefinition>>(req.Body, JsonOpts, cancellationToken);
+                    var catBytes = await ReadBodyLimitedAsync(req.Body, MaxJsonImportBytes, cancellationToken);
+                    if (catBytes == null) { res.StatusCode = StatusCodes.Status413PayloadTooLarge; await WriteJsonAsync(res, new { ok = false, error = "请求体超过大小限制" }, cancellationToken); return; }
+                    var cats = JsonSerializer.Deserialize<List<CategoryDefinition>>(System.Text.Encoding.UTF8.GetString(catBytes).TrimStart('\uFEFF'), JsonOpts);
                     if (cats != null) _repo.SaveCategories(cats);
                     await WriteJsonAsync(res, new { ok = true, categories = _repo.LoadCategories() }, cancellationToken);
                     return;
@@ -166,7 +170,9 @@ public sealed class CustomItemsHttpListener : IHttpListener
                 if (method == "POST")
                 {
                     if (!IsLocalRequest(context)) { res.StatusCode = 403; await WriteJsonAsync(res, new { ok = false, error = "管理写操作仅允许本机访问" }, cancellationToken); return; }
-                    var def = await JsonSerializer.DeserializeAsync<CustomItemDefinition>(req.Body, JsonOpts, cancellationToken);
+                    var itemBytes = await ReadBodyLimitedAsync(req.Body, MaxJsonImportBytes, cancellationToken);
+                    if (itemBytes == null) { res.StatusCode = StatusCodes.Status413PayloadTooLarge; await WriteJsonAsync(res, new { ok = false, error = "请求体超过 10MB 大小限制" }, cancellationToken); return; }
+                    var def = JsonSerializer.Deserialize<CustomItemDefinition>(System.Text.Encoding.UTF8.GetString(itemBytes).TrimStart('\uFEFF'), JsonOpts);
                     if (def == null)
                     {
                         res.StatusCode = 400;
@@ -233,12 +239,12 @@ public sealed class CustomItemsHttpListener : IHttpListener
                     await WriteJsonAsync(res, new { ok = false, error = "导入 JSON 超过 10MB 大小限制" }, cancellationToken);
                     return;
                 }
-                var raw = System.Text.Encoding.UTF8.GetString(rawBytes);
+                var raw = System.Text.Encoding.UTF8.GetString(rawBytes).TrimStart('\uFEFF').TrimStart();
                 var reserved = BuildReservedTemplateIds();
                 var imported = new List<CustomItemDefinition>();
                 var allIssues = new List<object>();
 
-                if (raw.TrimStart().StartsWith('['))
+                if (raw.StartsWith('['))
                 {
                     var list = JsonSerializer.Deserialize<List<CustomItemDefinition>>(raw, JsonOpts) ?? new();
                     foreach (var it in list)
