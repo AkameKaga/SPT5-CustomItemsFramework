@@ -174,6 +174,28 @@ public partial class MainWindow : Window
         new("High", "重度闷音 (High)", "High")
     };
 
+    private static readonly LabeledOption[] ArmorZoneOptions =
+    {
+        new("ParietalHead", "头顶 (Top)", "Top of Head"),
+        new("BackHead", "后脑 (Nape)", "Nape / BackHead"),
+        new("Ears", "耳部 (Ears)", "Ears"),
+        new("Eyes", "眼部 (Eyes)", "Eyes"),
+        new("Jaw", "下颌 (Jaws)", "Jaws"),
+        new("HeadCommon", "头部通用 (Head)", "Head Common"),
+        new("NeckFront", "喉部 / 前颈", "Throat / Front Neck"),
+        new("NeckBack", "后颈", "Back Neck"),
+        new("RibcageUp", "上胸 (Chest)", "Upper Chest"),
+        new("RibcageLow", "腹部 / 下胸", "Lower Chest / Stomach"),
+        new("SpineTop", "上背", "Upper Back"),
+        new("SpineDown", "下背", "Lower Back"),
+        new("LeftSideChestDown", "左侧腹", "Left Side"),
+        new("RightSideChestDown", "右侧腹", "Right Side"),
+        new("Pelvis", "前护裆", "Groin / Pelvis"),
+        new("PelvisBack", "后护裆 / 臀部", "Buttocks"),
+        new("LeftUpperArm", "左上臂", "Left Upper Arm"),
+        new("RightUpperArm", "右上臂", "Right Upper Arm")
+    };
+
     private static string TranslateArmorSlot(string slotName, bool isEn)
     {
         var k = slotName.ToLowerInvariant();
@@ -248,6 +270,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, (CheckBox En, TextBox Dur, TextBox Cost, TextBox PMin, TextBox PMax)> _dmgControls = new();
     private readonly Dictionary<string, CheckBox> _mapCheckboxes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, CheckBox> _containerCatCheckboxes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, CheckBox> _armorZoneCheckboxes = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string SlotName, TextBox ClsBox, TextBox DurBox, ComboBox MatBox)> _armorInsertControls = new();
 
     // 3D Viewport orbit state
@@ -275,6 +298,7 @@ public partial class MainWindow : Window
             BuildDamageEffectRows();
             BuildMapCheckboxes();
             BuildContainerCategoryCheckboxes();
+            BuildArmorZoneCheckboxes();
             ApplyLocalizationToAll();
 
             var tg = new Transform3DGroup();
@@ -412,6 +436,49 @@ public partial class MainWindow : Window
             ContainerAllowedPanel.Children.Add(chk);
             _containerCatCheckboxes[cat.Key] = chk;
         }
+    }
+
+    private void BuildArmorZoneCheckboxes()
+    {
+        ArmorZonesPanel.Children.Clear();
+        _armorZoneCheckboxes.Clear();
+        foreach (var z in ArmorZoneOptions)
+        {
+            var chk = new CheckBox
+            {
+                Content = z.GetLabel(_isEnglish),
+                Width = 142,
+                Margin = new Thickness(0, 0, 8, 6)
+            };
+            ArmorZonesPanel.Children.Add(chk);
+            _armorZoneCheckboxes[z.Key] = chk;
+        }
+    }
+
+    private void ArmorZonePresetHead_Click(object sender, RoutedEventArgs e)
+    {
+        var head = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ParietalHead", "BackHead", "Ears", "Eyes", "Jaw", "HeadCommon" };
+        foreach (var (k, chk) in _armorZoneCheckboxes) chk.IsChecked = head.Contains(k);
+    }
+
+    private void ArmorZonePresetTorso_Click(object sender, RoutedEventArgs e)
+    {
+        var torso = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "NeckFront", "NeckBack", "RibcageUp", "RibcageLow", "SpineTop", "SpineDown",
+            "LeftSideChestDown", "RightSideChestDown", "Pelvis", "PelvisBack", "LeftUpperArm", "RightUpperArm"
+        };
+        foreach (var (k, chk) in _armorZoneCheckboxes) chk.IsChecked = torso.Contains(k);
+    }
+
+    private void ArmorZonePresetAll_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var chk in _armorZoneCheckboxes.Values) chk.IsChecked = true;
+    }
+
+    private void ArmorZonePresetClear_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var chk in _armorZoneCheckboxes.Values) chk.IsChecked = false;
     }
 
     private void BuildDamageEffectRows()
@@ -748,6 +815,9 @@ public partial class MainWindow : Window
         TxtInsUniClass.Text = p.InsertUniformArmorClass?.ToString() ?? "";
         TxtInsUniDur.Text = p.InsertUniformMaxDurability?.ToString() ?? "";
         CmbInsUniMaterial.SelectedIndex = FindArmorMaterialIndex(p.InsertUniformMaterial);
+        var zoneSet = new HashSet<string>(p.ArmorColliders ?? new(), StringComparer.OrdinalIgnoreCase);
+        foreach (var (zk, chk) in _armorZoneCheckboxes)
+            chk.IsChecked = zoneSet.Contains(zk);
         RebuildArmorInsertsPanel();
 
         ChkOverrideEffects.IsChecked = c.Effects.OverrideEffects;
@@ -1542,6 +1612,7 @@ public partial class MainWindow : Window
         c.Properties.InsertUniformMaterial = CmbInsUniMaterial.SelectedIndex >= 0 && CmbInsUniMaterial.SelectedIndex < ArmorMaterials.Length
             ? ArmorMaterials[CmbInsUniMaterial.SelectedIndex].Key
             : "";
+        c.Properties.ArmorColliders = _armorZoneCheckboxes.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key).ToList();
 
         var list = new List<ArmorInsertOverride>();
         foreach (var (slotName, clsBox, durBox, matBox) in _armorInsertControls)

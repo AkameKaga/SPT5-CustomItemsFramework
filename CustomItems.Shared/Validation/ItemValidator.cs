@@ -78,6 +78,7 @@ public static partial class ItemValidator
             p.ArmorMaterial,
             p.MaxDurability,
             p.BluntThroughput,
+            ArmorColliders = (p.ArmorColliders ?? new()).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList(),
             p.InsertUniformArmorClass,
             p.InsertUniformMaxDurability,
             p.InsertUniformMaterial,

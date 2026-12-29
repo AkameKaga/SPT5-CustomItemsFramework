@@ -187,6 +187,8 @@ public sealed class ItemPropertiesConfig
     public double? BlindnessProtection { get; set; }
     /// <summary>隔音强度 (DeafStrength: None / Low / High；留空沿用克隆源)</summary>
     public string DeafStrength { get; set; } = string.Empty;
+    /// <summary>自定义防护范围 (armorColliders，如 ParietalHead / Eyes / Jaw / RibcageUp / SpineTop / NeckFront 等；留空则沿用克隆源原版防护范围)</summary>
+    public List<string> ArmorColliders { get; set; } = new();
 
     /// <summary>内置软甲内衬统一等级（简单模式，未单独覆写的部位会使用此值）</summary>
     public int? InsertUniformArmorClass { get; set; }

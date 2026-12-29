@@ -318,6 +318,16 @@ public sealed class CustomItemRegistrar : IOnLoad
             props.BlindnessProtection = cfg.BlindnessProtection.Value;
         if (!string.IsNullOrWhiteSpace(cfg.DeafStrength))
             props.DeafStrength = cfg.DeafStrength;
+        if (cfg.ArmorColliders is { Count: > 0 })
+        {
+            var validZones = cfg.ArmorColliders
+                .Where(z => !string.IsNullOrWhiteSpace(z))
+                .Select(z => z.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (validZones.Count > 0)
+                props.ArmorColliders = validZones;
+        }
 
         // Auto-clone locked built-in soft armor inserts so editing insert armorClass/durability/material
         // NEVER mutates vanilla armor or helmets!

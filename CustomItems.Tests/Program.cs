@@ -450,6 +450,11 @@ RunTest("Removable Ballistic Plates: OfflineCatalog discovers all 38 removable p
     var sig2 = ItemValidator.ComputeGameplaySignature(plate);
     Assert(sig1 != sig2, "GameplaySignature must change when BluntThroughput changes");
 
+    plate.Properties.ArmorColliders.Add("RibcageUp");
+    plate.Properties.ArmorColliders.Add("NeckFront");
+    var sig3 = ItemValidator.ComputeGameplaySignature(plate);
+    Assert(sig2 != sig3, "GameplaySignature must change when ArmorColliders changes");
+
     plate.Properties.BluntThroughput = 1.5;
     Assert(ItemValidator.Validate(plate).Any(i => i.Severity == "Error" && i.Field == "Properties.BluntThroughput"),
         "BluntThroughput > 1.0 must fail validation");
