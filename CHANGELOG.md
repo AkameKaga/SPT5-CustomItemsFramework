@@ -3,6 +3,8 @@
 ## [1.1.4] - Unreleased (Branch: `fix/comprehensive-audit`)
 
 ### New Features (v1.1.4)
+- **Removed Web Management UI**: Removed `wwwroot/index.html`, `VanillaCatalogService`, and Web write endpoints; slimmed `CustomItemsHttpListener` into a read-only GET asset-sync service (`/custom-items/api/manifest`, `/asset/*`, `/status`) for `CustomItems.Client` and Project Fika co-op. All item creation and management is unified in the standalone desktop app (`独立物品制作器.exe`).
+- **Weapon Mod & Ammo Thermal/Durability Tuning**: Added `DurabilityBurnModificator` (耐久损耗倍率) and `HeatFactor` (发热系数) to both Weapon Mods and Ammo panels, plus `CoolFactor` (冷却系数) to Weapon Mods in Desktop Maker, Server registration, validator, and Fika `GameplaySignature`.
 - **Removable Ballistic Plates Support (`armor_plates` — US NIJ Level III/IV SAPI, ESAPI, ESBI Side, RU Granit/Korund)**:
   - Fixed `OfflineCatalog.NodeArmorPlate` (`644120aa86ffbe10ee032b6f`) and JSON string `armorClass` parsing so all 38 vanilla removable ballistic plates (e.g., `Monoclete三级PE防弹插板`, `SAPI III+`, `ESAPI IV`, `Cult Termite`, `GAC`, `Granit 4RS`) are visible in the Desktop Maker picker under a dedicated **可拆装防弹插板** category & filter (while hiding non-standalone locked soft liners from the picker).
   - Fixed `"ArmouredSteel"` -> `"ArmoredSteel"` enum mismatch (with backward compatibility for existing configs), added `BluntThroughput` (`0.0 ~ 1.0` blunt damage coefficient) and synchronized `MaxDurability` directly inside the Armor/Plate card in both Desktop Maker and Web UI, and auto-populated real vanilla plate stats on selection. Custom removable plates automatically inject slot compatibility into all 70+ matching vanilla, custom, and third-party mod plate carriers.

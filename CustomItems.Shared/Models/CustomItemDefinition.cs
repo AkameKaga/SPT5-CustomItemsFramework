@@ -127,6 +127,12 @@ public sealed class ItemPropertiesConfig
     public double? CheckTimeModifier { get; set; }
     /// <summary>弹匣容量覆写 (Cartridges[0].MaxCount)</summary>
     public int? MagazineCapacity { get; set; }
+    /// <summary>耐久损耗倍率 (DurabilityBurnModificator，配件与弹药通用；1.0=原版、0.5=减半、0=零损耗；null=继承原版)</summary>
+    public double? DurabilityBurnModificator { get; set; }
+    /// <summary>发热系数 (HeatFactor，配件与弹药通用；越大升温越快；null=继承原版)</summary>
+    public double? HeatFactor { get; set; }
+    /// <summary>冷却系数 (CoolFactor，枪械配件有效；越大散热越快；null=继承原版)</summary>
+    public double? CoolFactor { get; set; }
 
     // 弹药 / 子弹专属属性 (Ammo)
     /// <summary>单发弹丸数量 / 霰弹弹片数（ProjectileCount &amp; buckshotBullets，如独头弹=1、鹿弹=8；null 表示沿用克隆源）</summary>

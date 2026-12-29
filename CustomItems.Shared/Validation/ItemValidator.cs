@@ -63,6 +63,9 @@ public static partial class ItemValidator
             p.StackMaxSize,
             p.ProjectileCount,
             p.MagazineCapacity,
+            p.DurabilityBurnModificator,
+            p.HeatFactor,
+            p.CoolFactor,
             p.ContainerCellsH,
             p.ContainerCellsV,
             p.ContainerMergeSingleGrid,
@@ -233,6 +236,36 @@ public static partial class ItemValidator
                 Severity = "Error",
                 Field = "Properties.ProjectileCount",
                 Message = $"单发弹丸数量必须在 1 到 {SchemaConstants.MaxProjectileCount} 之间。"
+            });
+        }
+
+        if (props.DurabilityBurnModificator.HasValue && props.DurabilityBurnModificator.Value < 0)
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Error",
+                Field = "Properties.DurabilityBurnModificator",
+                Message = "耐久损耗倍率 (DurabilityBurnModificator) 不能为负数。"
+            });
+        }
+
+        if (props.HeatFactor.HasValue && props.HeatFactor.Value < 0)
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Error",
+                Field = "Properties.HeatFactor",
+                Message = "发热系数 (HeatFactor) 不能为负数。"
+            });
+        }
+
+        if (props.CoolFactor.HasValue && props.CoolFactor.Value < 0)
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Error",
+                Field = "Properties.CoolFactor",
+                Message = "冷却系数 (CoolFactor) 不能为负数。"
             });
         }
 

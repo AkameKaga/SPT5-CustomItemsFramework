@@ -90,7 +90,6 @@ Write-Host "[3/5] Backing up existing deployed binaries -> $BackupDir" -Foregrou
 $backupTargets = @(
     @{ Src = (Join-Path $ServerDest "CustomItems.Server.dll"); Sub = "server" },
     @{ Src = (Join-Path $ServerDest "CustomItems.Shared.dll"); Sub = "server" },
-    @{ Src = (Join-Path $ServerDest "wwwroot\index.html"); Sub = "server\wwwroot" },
     @{ Src = (Join-Path $ServerDest "独立物品制作器.exe"); Sub = "server" },
     @{ Src = (Join-Path $ClientDest "CustomItems.Client.dll"); Sub = "client" },
     @{ Src = (Join-Path $ClientDest "CustomItems.Shared.dll"); Sub = "client" },
@@ -107,11 +106,13 @@ foreach ($t in $backupTargets) {
 # 6. Deploy Server & Client artifacts (following SPT/BepInEx loading rules; no extra dependency DLLs copied)
 Write-Host "[4/5] Deploying Server Mod -> $ServerDest" -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path $ServerDest | Out-Null
-New-Item -ItemType Directory -Force -Path (Join-Path $ServerDest "wwwroot") | Out-Null
 Copy-Item (Join-Path $DevRoot "CustomItems.Server\bin\$Configuration\net10.0\CustomItems.Server.dll") "$ServerDest\" -Force
 Copy-Item (Join-Path $DevRoot "CustomItems.Server\bin\$Configuration\net10.0\CustomItems.Shared.dll") "$ServerDest\" -Force
-Copy-Item (Join-Path $DevRoot "CustomItems.Server\wwwroot\index.html") (Join-Path $ServerDest "wwwroot\") -Force
 Copy-Item (Join-Path $EditorPub "CustomItemsManager.exe") (Join-Path $ServerDest "独立物品制作器.exe") -Force
+$legacyWwwRoot = Join-Path $ServerDest "wwwroot"
+if (Test-Path $legacyWwwRoot) {
+    Remove-Item $legacyWwwRoot -Recurse -Force
+}
 
 Write-Host "[5/5] Deploying Client & Fika Plugins -> $ClientDest" -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path $ClientDest | Out-Null
@@ -123,7 +124,6 @@ Copy-Item (Join-Path $DevRoot "CustomItems.Fika\bin\$Configuration\net10.0\Custo
 $verifyFiles = @(
     (Join-Path $ServerDest "CustomItems.Server.dll"),
     (Join-Path $ServerDest "CustomItems.Shared.dll"),
-    (Join-Path $ServerDest "wwwroot\index.html"),
     (Join-Path $ServerDest "独立物品制作器.exe"),
     (Join-Path $ClientDest "CustomItems.Client.dll"),
     (Join-Path $ClientDest "CustomItems.Shared.dll"),

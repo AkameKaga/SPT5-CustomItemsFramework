@@ -712,6 +712,9 @@ public partial class MainWindow : Window
         TxtLoadUnload.Text = p.LoadUnloadModifier?.ToString(CultureInfo.InvariantCulture) ?? "";
         TxtCheckTime.Text = p.CheckTimeModifier?.ToString(CultureInfo.InvariantCulture) ?? "";
         TxtMagCap.Text = p.MagazineCapacity?.ToString() ?? "";
+        SetSyncedDurBurnText(p.DurabilityBurnModificator?.ToString(CultureInfo.InvariantCulture) ?? "");
+        SetSyncedHeatFactorText(p.HeatFactor?.ToString(CultureInfo.InvariantCulture) ?? "");
+        TxtModCoolFactor.Text = p.CoolFactor?.ToString(CultureInfo.InvariantCulture) ?? "";
 
         // Ammo props
         TxtProjectileCount.Text = p.ProjectileCount?.ToString() ?? "";
@@ -1461,6 +1464,9 @@ public partial class MainWindow : Window
         c.Properties.LoadUnloadModifier = ParseNullableD(TxtLoadUnload.Text);
         c.Properties.CheckTimeModifier = ParseNullableD(TxtCheckTime.Text);
         c.Properties.MagazineCapacity = ParseNullableInt(TxtMagCap.Text);
+        c.Properties.DurabilityBurnModificator = ParseNullableD(TxtModDurBurn.Text);
+        c.Properties.HeatFactor = ParseNullableD(TxtModHeatFactor.Text);
+        c.Properties.CoolFactor = ParseNullableD(TxtModCoolFactor.Text);
 
         // Ammo props
         c.Properties.ProjectileCount = ParseNullableInt(TxtProjectileCount.Text);
@@ -1773,6 +1779,57 @@ public partial class MainWindow : Window
         _syncingStackText = true;
         TxtStack.Text = TxtAmmoStack.Text;
         _syncingStackText = false;
+    }
+
+    private bool _syncingDurBurnText;
+    private bool _syncingHeatFactorText;
+
+    private void SetSyncedDurBurnText(string value)
+    {
+        _syncingDurBurnText = true;
+        TxtModDurBurn.Text = value;
+        TxtAmmoDurBurn.Text = value;
+        _syncingDurBurnText = false;
+    }
+
+    private void TxtModDurBurn_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_syncingDurBurnText || !IsLoaded || TxtAmmoDurBurn == null) return;
+        _syncingDurBurnText = true;
+        TxtAmmoDurBurn.Text = TxtModDurBurn.Text;
+        _syncingDurBurnText = false;
+    }
+
+    private void TxtAmmoDurBurn_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_syncingDurBurnText || !IsLoaded || TxtModDurBurn == null) return;
+        _syncingDurBurnText = true;
+        TxtModDurBurn.Text = TxtAmmoDurBurn.Text;
+        _syncingDurBurnText = false;
+    }
+
+    private void SetSyncedHeatFactorText(string value)
+    {
+        _syncingHeatFactorText = true;
+        TxtModHeatFactor.Text = value;
+        TxtAmmoHeatFactor.Text = value;
+        _syncingHeatFactorText = false;
+    }
+
+    private void TxtModHeatFactor_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_syncingHeatFactorText || !IsLoaded || TxtAmmoHeatFactor == null) return;
+        _syncingHeatFactorText = true;
+        TxtAmmoHeatFactor.Text = TxtModHeatFactor.Text;
+        _syncingHeatFactorText = false;
+    }
+
+    private void TxtAmmoHeatFactor_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_syncingHeatFactorText || !IsLoaded || TxtModHeatFactor == null) return;
+        _syncingHeatFactorText = true;
+        TxtModHeatFactor.Text = TxtAmmoHeatFactor.Text;
+        _syncingHeatFactorText = false;
     }
 
     private bool _syncingDurabilityText;

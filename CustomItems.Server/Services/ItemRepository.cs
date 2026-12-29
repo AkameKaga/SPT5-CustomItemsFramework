@@ -26,7 +26,6 @@ public sealed class ItemRepository
     public string AssetsDir => Path.Combine(ModRootPath, "assets");
     public string BackupsDir => Path.Combine(ModRootPath, "backups");
     public string LogsDir => Path.Combine(ModRootPath, "logs");
-    public string WwwRootDir => Path.Combine(ModRootPath, "wwwroot");
 
     public ItemRepository(ISptLogger<ItemRepository> logger)
     {

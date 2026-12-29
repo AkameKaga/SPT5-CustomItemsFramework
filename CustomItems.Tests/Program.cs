@@ -396,6 +396,24 @@ RunTest("ItemValidator: enforces ammo StackMaxSize <= 1000, validates Projectile
     badProjHuge.Properties.ProjectileCount = 101;
     Assert(ItemValidator.Validate(badProjHuge).Any(i => i.Severity == "Error" && i.Field == "Properties.ProjectileCount"),
         "ProjectileCount > 100 must fail validation");
+
+    var burnItem = MakeValidItem("696999000000000000000035");
+    burnItem.Category = "weapon_mods";
+    burnItem.Properties.DurabilityBurnModificator = 0.5;
+    burnItem.Properties.HeatFactor = 0.8;
+    burnItem.Properties.CoolFactor = 1.25;
+    Assert(!ItemValidator.Validate(burnItem).Any(i => i.Severity == "Error"), "Valid DurabilityBurn/HeatFactor/CoolFactor must pass");
+    var burnSig1 = ItemValidator.ComputeGameplaySignature(burnItem);
+    burnItem.Properties.HeatFactor = 1.4;
+    Assert(burnSig1 != ItemValidator.ComputeGameplaySignature(burnItem), "GameplaySignature must change when HeatFactor changes");
+
+    burnItem.Properties.DurabilityBurnModificator = -0.1;
+    burnItem.Properties.HeatFactor = -0.2;
+    burnItem.Properties.CoolFactor = -0.3;
+    var burnErrs = ItemValidator.Validate(burnItem);
+    Assert(burnErrs.Any(i => i.Severity == "Error" && i.Field == "Properties.DurabilityBurnModificator"), "Negative DurabilityBurnModificator must fail");
+    Assert(burnErrs.Any(i => i.Severity == "Error" && i.Field == "Properties.HeatFactor"), "Negative HeatFactor must fail");
+    Assert(burnErrs.Any(i => i.Severity == "Error" && i.Field == "Properties.CoolFactor"), "Negative CoolFactor must fail");
 });
 
 // 9. Removable Ballistic Plates (US NIJ Level III / SAPI / Granit) catalog discovery & BluntThroughput validation

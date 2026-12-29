@@ -54,7 +54,7 @@ public sealed class CustomItemRegistrar : IOnLoad
         var items = _repo.LoadAllItems();
         if (items.Count == 0)
         {
-            _logger.Info("[CustomItems] 未检测到任何物品配置。请打开 Web 管理界面 https://localhost:6969/custom-items/ 创建独立物品。");
+            _logger.Info("[CustomItems] 未检测到任何物品配置。请运行 Mod 目录下的「独立物品制作器.exe」创建独立物品。");
             return Task.CompletedTask;
         }
 
@@ -118,7 +118,7 @@ public sealed class CustomItemRegistrar : IOnLoad
             }
         }
 
-        _logger.Success($"[CustomItems] Custom Items Framework 已加载：成功注册 {registered}/{items.Count} 个独立物品。管理界面：https://localhost:6969/custom-items/");
+        _logger.Success($"[CustomItems] Custom Items Framework 已加载：成功注册 {registered}/{items.Count} 个独立物品。");
         return Task.CompletedTask;
     }
 
@@ -208,6 +208,9 @@ public sealed class CustomItemRegistrar : IOnLoad
         if (def.Properties.Loudness.HasValue) overrides.Loudness = def.Properties.Loudness.Value;
         if (def.Properties.LoadUnloadModifier.HasValue) overrides.LoadUnloadModifier = def.Properties.LoadUnloadModifier.Value;
         if (def.Properties.CheckTimeModifier.HasValue) overrides.CheckTimeModifier = def.Properties.CheckTimeModifier.Value;
+        if (def.Properties.DurabilityBurnModificator.HasValue) overrides.DurabilityBurnModificator = def.Properties.DurabilityBurnModificator.Value;
+        if (def.Properties.HeatFactor.HasValue) overrides.HeatFactor = def.Properties.HeatFactor.Value;
+        if (def.Properties.CoolFactor.HasValue) overrides.CoolFactor = def.Properties.CoolFactor.Value;
 
         // Ammo properties
         if (def.Properties.ProjectileCount.HasValue)

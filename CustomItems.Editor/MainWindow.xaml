@@ -329,6 +329,11 @@
                                         <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_check_time" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtCheckTime"/></StackPanel>
                                         <StackPanel><TextBlock Tag="loc:lbl_mag_cap" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtMagCap"/></StackPanel>
                                     </UniformGrid>
+                                    <UniformGrid Columns="3" Margin="0,10,0,0">
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_dur_burn" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtModDurBurn" TextChanged="TxtModDurBurn_TextChanged"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_heat_factor" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtModHeatFactor" TextChanged="TxtModHeatFactor_TextChanged"/></StackPanel>
+                                        <StackPanel><TextBlock Tag="loc:lbl_cool_factor" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtModCoolFactor"/></StackPanel>
+                                    </UniformGrid>
                                 </StackPanel>
                             </Border>
 
@@ -348,6 +353,10 @@
                                         <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_ammo_acc" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtAmmoAccr"/></StackPanel>
                                         <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_lbleed" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtLightBleedDelta"/></StackPanel>
                                         <StackPanel><TextBlock Tag="loc:lbl_hbleed" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtHeavyBleedDelta"/></StackPanel>
+                                    </UniformGrid>
+                                    <UniformGrid Columns="2" Margin="0,10,0,0">
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_dur_burn" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtAmmoDurBurn" TextChanged="TxtAmmoDurBurn_TextChanged"/></StackPanel>
+                                        <StackPanel><TextBlock Tag="loc:lbl_heat_factor" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtAmmoHeatFactor" TextChanged="TxtAmmoHeatFactor_TextChanged"/></StackPanel>
                                     </UniformGrid>
                                 </StackPanel>
                             </Border>
