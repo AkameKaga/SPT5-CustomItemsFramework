@@ -742,12 +742,13 @@ public partial class MainWindow : Window
 
         c.Locales.TryGetValue("ch", out var chLoc);
         c.Locales.TryGetValue("en", out var enLoc);
-        TxtItemName.Text = chLoc?.Name ?? "";
-        TxtItemShort.Text = chLoc?.ShortName ?? "";
-        TxtItemDesc.Text = chLoc?.Description ?? "";
-        TxtItemNameEn.Text = enLoc?.Name ?? "";
-        TxtItemShortEn.Text = enLoc?.ShortName ?? "";
-        TxtItemDescEn.Text = enLoc?.Description ?? "";
+        var primaryLoc = _isEnglish
+            ? (enLoc != null && !string.IsNullOrWhiteSpace(enLoc.Name) ? enLoc : chLoc)
+            : (chLoc != null && !string.IsNullOrWhiteSpace(chLoc.Name) ? chLoc : enLoc);
+        primaryLoc ??= c.Locales.Values.FirstOrDefault();
+        TxtItemName.Text = primaryLoc?.Name ?? "";
+        TxtItemShort.Text = primaryLoc?.ShortName ?? "";
+        TxtItemDesc.Text = primaryLoc?.Description ?? "";
 
         RefreshCloneAndAnimCards();
         UpdateDynamicPropertyCards();
@@ -1535,17 +1536,18 @@ public partial class MainWindow : Window
         c.Category = GetSelectedCategoryKey();
         c.BackgroundColor = CmbBgColor.SelectedIndex >= 0 && CmbBgColor.SelectedIndex < BgColors.Length ? BgColors[CmbBgColor.SelectedIndex].Key : "orange";
 
-        c.Locales["ch"] = new ItemLocaleText
+        var locText = new ItemLocaleText
         {
             Name = TxtItemName.Text,
             ShortName = TxtItemShort.Text,
             Description = TxtItemDesc.Text
         };
+        c.Locales["ch"] = locText;
         c.Locales["en"] = new ItemLocaleText
         {
-            Name = string.IsNullOrWhiteSpace(TxtItemNameEn.Text) ? TxtItemName.Text : TxtItemNameEn.Text,
-            ShortName = string.IsNullOrWhiteSpace(TxtItemShortEn.Text) ? TxtItemShort.Text : TxtItemShortEn.Text,
-            Description = string.IsNullOrWhiteSpace(TxtItemDescEn.Text) ? TxtItemDesc.Text : TxtItemDescEn.Text
+            Name = locText.Name,
+            ShortName = locText.ShortName,
+            Description = locText.Description
         };
 
         c.Properties.Weight = ParseD(TxtWeight.Text, 0.4);
