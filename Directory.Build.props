@@ -1,0 +1,47 @@
+<Project>
+  <Import Project="Directory.Build.props.user" Condition="Exists('Directory.Build.props.user')" />
+
+  <PropertyGroup>
+    <FrameworkVersion>1.1.2</FrameworkVersion>
+    <Version>$(FrameworkVersion)</Version>
+    <AssemblyVersion>1.1.2.0</AssemblyVersion>
+    <FileVersion>1.1.2.0</FileVersion>
+    <Authors>AkameKaga</Authors>
+    <Product>SPT5 Custom Items Framework</Product>
+  </PropertyGroup>
+
+  <!-- Unified SPT root resolution:
+       1. MSBuild property: -p:SptRoot=...
+       2. Environment variable: SPT_ROOT
+       3. Optional Directory.Build.props.user
+       4. Parent directory auto-detection (supports both standard 'SPT\' and 'SPT_Runtime\') -->
+  <PropertyGroup>
+    <SptRoot Condition="'$(SptRoot)' == '' and '$(SPT_ROOT)' != ''">$(SPT_ROOT)</SptRoot>
+    <SptRoot Condition="'$(SptRoot)' == '' and (Exists('$(MSBuildThisFileDirectory)..\SPT\SPTarkov.Server.Core.dll') or Exists('$(MSBuildThisFileDirectory)..\SPT_Runtime\SPTarkov.Server.Core.dll'))">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</SptRoot>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(SptRoot)' != ''">
+    <SptServerDir Condition="'$(SptServerDir)' == '' and Exists('$(SptRoot)\SPT\SPTarkov.Server.Core.dll')">$(SptRoot)\SPT</SptServerDir>
+    <SptServerDir Condition="'$(SptServerDir)' == '' and Exists('$(SptRoot)\SPT_Runtime\SPTarkov.Server.Core.dll')">$(SptRoot)\SPT_Runtime</SptServerDir>
+    <SptServerDir Condition="'$(SptServerDir)' == ''">$(SptRoot)\SPT</SptServerDir>
+
+    <BepInExCore Condition="'$(BepInExCore)' == ''">$(SptRoot)\BepInEx\core</BepInExCore>
+    <InteropDir Condition="'$(InteropDir)' == ''">$(SptRoot)\BepInEx\interop</InteropDir>
+    <SptPlugins Condition="'$(SptPlugins)' == ''">$(SptRoot)\BepInEx\plugins\sptushonka</SptPlugins>
+    <FikaDir Condition="'$(FikaDir)' == ''">$(SptRoot)\BepInEx\plugins\Fika</FikaDir>
+  </PropertyGroup>
+
+  <Target Name="ValidateSptReferences" BeforeTargets="ResolveAssemblyReferences"
+          Condition="'$(RequiresSptServer)' == 'true' or '$(RequiresSptClient)' == 'true' or '$(RequiresFika)' == 'true'">
+    <Error Condition="'$(SptRoot)' == '' or !Exists('$(SptRoot)')"
+           Text="SptRoot is not configured or does not exist ('$(SptRoot)'). Set environment variable SPT_ROOT, pass -p:SptRoot=&lt;path&gt;, or create Directory.Build.props.user." />
+    <Error Condition="'$(RequiresSptServer)' == 'true' and !Exists('$(SptServerDir)\SPTarkov.Server.Core.dll')"
+           Text="SPT 5.0 Server DLLs not found in '$(SptServerDir)'. Expected SPTarkov.Server.Core.dll under &lt;SptRoot&gt;\SPT or &lt;SptRoot&gt;\SPT_Runtime." />
+    <Error Condition="'$(RequiresSptClient)' == 'true' and !Exists('$(BepInExCore)\BepInEx.Unity.IL2CPP.dll')"
+           Text="BepInEx 6 IL2CPP DLLs not found in '$(BepInExCore)'." />
+    <Error Condition="'$(RequiresSptClient)' == 'true' and !Exists('$(InteropDir)\Assembly-CSharp.dll')"
+           Text="EFT IL2CPP Interop DLLs not found in '$(InteropDir)'. Launch the game once with BepInEx 6 to generate interop assemblies." />
+    <Error Condition="'$(RequiresFika)' == 'true' and !Exists('$(FikaDir)\Fika.Core.dll')"
+           Text="Project Fika 3.0 DLL not found in '$(FikaDir)\Fika.Core.dll'." />
+  </Target>
+</Project>

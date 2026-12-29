@@ -3,16 +3,18 @@ using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
 using CustomItems.Client.Patches;
 using CustomItems.Client.Services;
+using CustomItems.Shared.Models;
 using HarmonyLib;
 
 namespace CustomItems.Client;
 
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
+[BepInDependency("com.sptushonka.common", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class CustomItemsClientPlugin : BasePlugin
 {
     public const string PluginGuid = "com.akamekaga.customitems.framework";
     public const string PluginName = "Custom Items Framework Client";
-    public const string PluginVersion = "1.1.2";
+    public const string PluginVersion = SchemaConstants.FrameworkVersion;
 
     public static ManualLogSource? LoggerInstance { get; private set; }
     public static AssetSyncManager? Sync { get; private set; }
@@ -28,11 +30,18 @@ public sealed class CustomItemsClientPlugin : BasePlugin
         Log.LogInfo($"[CustomItems] 正在加载 {PluginName} v{PluginVersion} (SPT 5.0 IL2CPP)...");
 
         Sync = new AssetSyncManager(Log);
-        Sync.SyncFromServer();
-
         Icons = new IconManager(Sync, Log);
         Audio = new AudioManager(Sync, Log);
         Models = new ModelSwapManager(Sync, Log);
+
+        Sync.ManifestUpdated += _ =>
+        {
+            Icons?.ClearCache();
+            Audio?.ClearCache();
+            Models?.ClearCache();
+        };
+
+        Sync.SyncFromServer();
 
         _harmony = new Harmony(PluginGuid);
         FrameworkPatches.ApplyAll(_harmony);
@@ -43,6 +52,9 @@ public sealed class CustomItemsClientPlugin : BasePlugin
     public override bool Unload()
     {
         _harmony?.UnpatchSelf();
+        Icons?.ClearCache();
+        Audio?.ClearCache();
+        Models?.ClearCache();
         return base.Unload();
     }
 }

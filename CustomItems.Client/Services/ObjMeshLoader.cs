@@ -1,6 +1,7 @@
 using System.Globalization;
 using BepInEx.Logging;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace CustomItems.Client.Services;
 
@@ -60,7 +61,6 @@ public static class ObjMeshLoader
                             }
                             faceIndices[i - 1] = idx;
                         }
-                        // Fan triangulation for n-gons
                         for (int i = 1; i < faceIndices.Length - 1; i++)
                         {
                             outTris.Add(faceIndices[0]);
@@ -82,6 +82,9 @@ public static class ObjMeshLoader
                 name = Path.GetFileNameWithoutExtension(filePath),
                 hideFlags = HideFlags.DontUnloadUnusedAsset
             };
+            if (outVerts.Count > 65535)
+                mesh.indexFormat = IndexFormat.UInt32;
+
             mesh.SetVertices(outVerts.ToArray());
             mesh.SetTriangles(outTris.ToArray(), 0);
             mesh.SetUVs(0, outUvs.ToArray());
@@ -101,14 +104,21 @@ public static class ObjMeshLoader
         }
     }
 
-    public static Material CreateSafeEftMaterial(Texture2D? albedo, string? tintHex)
+    public static Material? CreateSafeEftMaterial(Texture2D? albedo, string? tintHex, Shader? fallbackShader, ManualLogSource log)
     {
-        // Try EFT / Unity 6 shaders in order of preference to avoid pink missing-shader materials
         Shader? shader =
             Shader.Find("p0/Reflective/Bumped Specular SMap") ??
             Shader.Find("Standard") ??
             Shader.Find("Universal Render Pipeline/Lit") ??
-            Shader.Find("Sprites/Default");
+            fallbackShader ??
+            Shader.Find("Sprites/Default") ??
+            Shader.Find("Hidden/Internal-Colored");
+
+        if (shader == null)
+        {
+            log.LogError("[CustomItems] 找不到任何可用的 Unity Shader，跳过 OBJ 材质创建以防止崩溃。");
+            return null;
+        }
 
         var mat = new Material(shader)
         {

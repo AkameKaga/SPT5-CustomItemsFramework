@@ -1,3 +1,4 @@
+using CustomItems.Shared.Models;
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
@@ -17,7 +18,7 @@ namespace CustomItems.Server.Services;
 [Injectable(TypePriority = OnLoadOrder.TraderRegistration)]
 public sealed class AkameKagaTraderRegistrar : IOnLoad
 {
-    public const string AkameKagaTraderId = "696900000000000000000001";
+    public const string AkameKagaTraderId = SchemaConstants.AkameKagaTraderId;
 
     private const string Nickname = "AkameKaga";
     private const string FullNameCh = "（不详）";
@@ -75,12 +76,12 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
             var traderBase = new TraderBase
             {
                 Id = traderId,
-                Name = FullNameCh,
+                Name = FullNameEn,
                 Surname = string.Empty,
                 Nickname = Nickname,
-                Location = LocationCh,
+                Location = LocationEn,
                 Avatar = AvatarUrlWithExt,
-                BalanceRub = 10_000_000,
+                BalanceRub = 500_000_000,
                 BalanceDollar = 0,
                 BalanceEuro = 0,
                 Currency = CurrencyType.RUB,

@@ -14,16 +14,18 @@ public enum ModelSlotContext
 }
 
 /// <summary>
-/// Non-destructive, instance-level visual model swapper.
+/// Non-destructive, instance-level visual model swapper &amp; pooled audio-mute restorer.
 /// Preserves 100% of vanilla EFT hand animations, bones, and Animator state machines,
-/// hides only vanilla item meshes on the target instance, attaches custom OBJ/AssetBundle
-/// geometry to the animated bone, and cleanly restores the instance when returned to pool.
+/// caches Mesh/Texture/Material/AssetBundle to avoid VRAM leaks, and restores pooled
+/// objects cleanly on both Destroy and AssetPoolObject.ReturnToPool.
 /// </summary>
 public sealed class ModelSwapManager
 {
     private sealed class SwapRecord
     {
+        public GameObject? TargetRoot;
         public readonly List<Renderer> HiddenRenderers = new();
+        public readonly List<AudioSource> MutedAudioSources = new();
         public GameObject? SpawnedCustomRoot;
     }
 
@@ -40,9 +42,10 @@ public sealed class ModelSwapManager
     private readonly AssetSyncManager _sync;
     private readonly ManualLogSource _log;
 
-    private readonly ConcurrentDictionary<string, Mesh?> _meshCache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, Texture2D?> _texCache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, AssetBundle?> _bundleCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Mesh> _meshCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Texture2D> _texCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Material> _materialCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, AssetBundle> _bundleCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<int, SwapRecord> _activeSwaps = new();
 
     public ModelSwapManager(AssetSyncManager sync, ManualLogSource log)
@@ -60,19 +63,20 @@ public sealed class ModelSwapManager
         if (slot == null || string.Equals(slot.SourceType, "None", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(slot.ModelPath))
             return;
 
+        if (_activeSwaps.Count > 64)
+            PruneDeadSwaps();
+
         int instanceId = targetRoot.GetInstanceID();
-        // Restore any previous swap on this pooled object first
-        RestoreIfSwapped(targetRoot);
+        // Restore any previous visual swap on this pooled object (preserving muted audio records if any)
+        RestoreVisualOnly(targetRoot);
 
-        var customObj = BuildCustomVisualObject(slot);
-        if (customObj == null) return;
-
-        var record = new SwapRecord { SpawnedCustomRoot = customObj };
-
-        // 1. Find vanilla item renderers (excluding player hands/arms/gloves for hands contexts)
+        // Find vanilla renderers & fallback shader first
         bool isHandsContext = context is ModelSlotContext.FirstPerson or ModelSlotContext.ThirdPerson;
         Transform? autoAnchor = null;
+        Shader? fallbackShader = null;
         var renderers = targetRoot.GetComponentsInChildren<Renderer>(true);
+        var toHide = new List<Renderer>();
+
         foreach (var r in renderers)
         {
             if (r == null) continue;
@@ -80,18 +84,27 @@ public sealed class ModelSwapManager
 
             if (autoAnchor == null)
                 autoAnchor = r.transform;
+            if (fallbackShader == null && r.sharedMaterial != null)
+                fallbackShader = r.sharedMaterial.shader;
 
             if (slot.HideVanillaItemMesh && r.enabled)
-            {
-                r.enabled = false;
-                record.HiddenRenderers.Add(r);
-            }
+                toHide.Add(r);
         }
 
-        // 2. Resolve attachment bone
-        Transform attachParent = ResolveAttachBone(targetRoot.transform, slot.AttachBoneName, autoAnchor);
+        var customObj = BuildCustomVisualObject(slot, fallbackShader);
+        if (customObj == null) return;
 
-        // 3. Attach custom visual object with independent position/rotation/scale
+        var record = _activeSwaps.GetOrAdd(instanceId, _ => new SwapRecord { TargetRoot = targetRoot });
+        record.TargetRoot = targetRoot;
+        record.SpawnedCustomRoot = customObj;
+
+        foreach (var r in toHide)
+        {
+            r.enabled = false;
+            record.HiddenRenderers.Add(r);
+        }
+
+        Transform attachParent = ResolveAttachBone(targetRoot.transform, slot.AttachBoneName, autoAnchor);
         customObj.transform.SetParent(attachParent, false);
         customObj.transform.localPosition = new Vector3(slot.PositionOffset.X, slot.PositionOffset.Y, slot.PositionOffset.Z);
         customObj.transform.localEulerAngles = new Vector3(slot.RotationOffset.X, slot.RotationOffset.Y, slot.RotationOffset.Z);
@@ -100,10 +113,49 @@ public sealed class ModelSwapManager
             Math.Abs(slot.Scale.Y) < 0.0001f ? 1f : slot.Scale.Y,
             Math.Abs(slot.Scale.Z) < 0.0001f ? 1f : slot.Scale.Z);
 
-        // Match Unity layer to parent so first-person camera / preview camera renders it properly
         SetLayerRecursive(customObj, attachParent.gameObject.layer);
+    }
 
-        _activeSwaps[instanceId] = record;
+    /// <summary>
+    /// Mutes vanilla AudioSources on <paramref name="targetRoot"/> that were not already muted,
+    /// recording them so RestoreIfSwapped (including ReturnToPool) always unmutes them cleanly.
+    /// </summary>
+    public void MuteVanillaAudioSources(GameObject? targetRoot)
+    {
+        if (targetRoot == null) return;
+        int id = targetRoot.GetInstanceID();
+        var record = _activeSwaps.GetOrAdd(id, _ => new SwapRecord { TargetRoot = targetRoot });
+        record.TargetRoot = targetRoot;
+
+        foreach (var src in targetRoot.GetComponentsInChildren<AudioSource>(true))
+        {
+            if (src != null && !src.mute)
+            {
+                src.mute = true;
+                record.MutedAudioSources.Add(src);
+            }
+        }
+    }
+
+    private void RestoreVisualOnly(GameObject targetRoot)
+    {
+        int id = targetRoot.GetInstanceID();
+        if (!_activeSwaps.TryGetValue(id, out var record)) return;
+
+        try
+        {
+            if (record.SpawnedCustomRoot != null)
+            {
+                UnityEngine.Object.Destroy(record.SpawnedCustomRoot);
+                record.SpawnedCustomRoot = null;
+            }
+            foreach (var r in record.HiddenRenderers)
+            {
+                if (r != null) r.enabled = true;
+            }
+            record.HiddenRenderers.Clear();
+        }
+        catch { }
     }
 
     public void RestoreIfSwapped(GameObject? targetRoot)
@@ -121,11 +173,49 @@ public sealed class ModelSwapManager
             {
                 if (r != null) r.enabled = true;
             }
+
+            foreach (var src in record.MutedAudioSources)
+            {
+                if (src != null) src.mute = false;
+            }
         }
         catch (Exception ex)
         {
-            _log.LogWarning($"[CustomItems] 还原模型对象池状态异常: {ex.Message}");
+            _log.LogWarning($"[CustomItems] 还原模型/音效对象池状态异常: {ex.Message}");
         }
+    }
+
+    public void PruneDeadSwaps()
+    {
+        foreach (var kv in _activeSwaps)
+        {
+            var rec = kv.Value;
+            if (rec.TargetRoot == null)
+            {
+                _activeSwaps.TryRemove(kv.Key, out _);
+            }
+        }
+    }
+
+    public void ClearCache()
+    {
+        PruneDeadSwaps();
+
+        foreach (var mat in _materialCache.Values)
+            try { if (mat != null) UnityEngine.Object.Destroy(mat); } catch { }
+        _materialCache.Clear();
+
+        foreach (var mesh in _meshCache.Values)
+            try { if (mesh != null) UnityEngine.Object.Destroy(mesh); } catch { }
+        _meshCache.Clear();
+
+        foreach (var tex in _texCache.Values)
+            try { if (tex != null) UnityEngine.Object.Destroy(tex); } catch { }
+        _texCache.Clear();
+
+        foreach (var bundle in _bundleCache.Values)
+            try { if (bundle != null) bundle.Unload(false); } catch { }
+        _bundleCache.Clear();
     }
 
     private static ModelSlotConfig? ResolveSlot(ItemModelConfig cfg, ModelSlotContext ctx)
@@ -143,15 +233,15 @@ public sealed class ModelSwapManager
         };
     }
 
-    private GameObject? BuildCustomVisualObject(ModelSlotConfig slot)
+    private GameObject? BuildCustomVisualObject(ModelSlotConfig slot, Shader? fallbackShader)
     {
         if (string.Equals(slot.SourceType, "Obj", StringComparison.OrdinalIgnoreCase))
         {
             var mesh = GetOrLoadObjMesh(slot.ModelPath);
             if (mesh == null) return null;
 
-            var tex = string.IsNullOrWhiteSpace(slot.TexturePath) ? null : GetOrLoadTexture(slot.TexturePath);
-            var mat = ObjMeshLoader.CreateSafeEftMaterial(tex, slot.TintHex);
+            var mat = GetOrCreateObjMaterial(slot.TexturePath, slot.TintHex, fallbackShader);
+            if (mat == null) return null;
 
             var go = new GameObject($"CIF_CustomObj_{Path.GetFileNameWithoutExtension(slot.ModelPath)}");
             var mf = go.AddComponent<MeshFilter>();
@@ -196,56 +286,76 @@ public sealed class ModelSwapManager
         return null;
     }
 
+    private Material? GetOrCreateObjMaterial(string? texRelPath, string? tintHex, Shader? fallbackShader)
+    {
+        var key = $"{texRelPath?.Trim() ?? ""}|{tintHex?.Trim() ?? "#FFFFFF"}";
+        if (_materialCache.TryGetValue(key, out var cached) && cached != null)
+            return cached;
+
+        var tex = string.IsNullOrWhiteSpace(texRelPath) ? null : GetOrLoadTexture(texRelPath);
+        var mat = ObjMeshLoader.CreateSafeEftMaterial(tex, tintHex, fallbackShader, _log);
+        if (mat != null)
+            _materialCache[key] = mat;
+        return mat;
+    }
+
     private Mesh? GetOrLoadObjMesh(string modelRelPath)
     {
-        return _meshCache.GetOrAdd(modelRelPath, rel =>
-        {
-            var full = _sync.GetCachedAssetPath($"models/{rel.TrimStart('/')}");
-            return full != null ? ObjMeshLoader.LoadObjFile(full, _log) : null;
-        });
+        if (_meshCache.TryGetValue(modelRelPath, out var cached) && cached != null)
+            return cached;
+
+        var full = _sync.GetCachedAssetPath($"models/{modelRelPath.TrimStart('/')}");
+        var loaded = full != null ? ObjMeshLoader.LoadObjFile(full, _log) : null;
+        if (loaded != null)
+            _meshCache[modelRelPath] = loaded;
+        return loaded;
     }
 
     private Texture2D? GetOrLoadTexture(string texRelPath)
     {
-        return _texCache.GetOrAdd(texRelPath, rel =>
+        if (_texCache.TryGetValue(texRelPath, out var cached) && cached != null)
+            return cached;
+
+        try
         {
-            try
+            var full = _sync.GetCachedAssetPath($"textures/{texRelPath.TrimStart('/')}");
+            if (full == null || !File.Exists(full)) return null;
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true);
+            if (!ImageConversion.LoadImage(tex, File.ReadAllBytes(full), false))
             {
-                var full = _sync.GetCachedAssetPath($"textures/{rel.TrimStart('/')}");
-                if (full == null || !File.Exists(full)) return null;
-                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true);
-                if (!ImageConversion.LoadImage(tex, File.ReadAllBytes(full), false))
-                {
-                    UnityEngine.Object.Destroy(tex);
-                    return null;
-                }
-                tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
-                return tex;
-            }
-            catch (Exception ex)
-            {
-                _log.LogWarning($"[CustomItems] 加载贴图失败 ({rel}): {ex.Message}");
+                UnityEngine.Object.Destroy(tex);
                 return null;
             }
-        });
+            tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            _texCache[texRelPath] = tex;
+            return tex;
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning($"[CustomItems] 加载贴图失败 ({texRelPath}): {ex.Message}");
+            return null;
+        }
     }
 
     private AssetBundle? GetOrLoadBundle(string bundleRelPath)
     {
-        return _bundleCache.GetOrAdd(bundleRelPath, rel =>
+        if (_bundleCache.TryGetValue(bundleRelPath, out var cached) && cached != null)
+            return cached;
+
+        try
         {
-            try
-            {
-                var full = _sync.GetCachedAssetPath($"models/{rel.TrimStart('/')}");
-                if (full == null || !File.Exists(full)) return null;
-                return AssetBundle.LoadFromFile(full);
-            }
-            catch (Exception ex)
-            {
-                _log.LogError($"[CustomItems] 加载 AssetBundle 失败 ({rel}): {ex.Message}");
-                return null;
-            }
-        });
+            var full = _sync.GetCachedAssetPath($"models/{bundleRelPath.TrimStart('/')}");
+            if (full == null || !File.Exists(full)) return null;
+            var bundle = AssetBundle.LoadFromFile(full);
+            if (bundle != null)
+                _bundleCache[bundleRelPath] = bundle;
+            return bundle;
+        }
+        catch (Exception ex)
+        {
+            _log.LogError($"[CustomItems] 加载 AssetBundle 失败 ({bundleRelPath}): {ex.Message}");
+            return null;
+        }
     }
 
     private static Transform ResolveAttachBone(Transform root, string? explicitBone, Transform? autoAnchor)

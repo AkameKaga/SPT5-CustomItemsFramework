@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using CustomItems.Shared.Models;
 
@@ -24,7 +25,6 @@ public static partial class ItemValidator
     {
         Span<byte> bytes = stackalloc byte[12];
         RandomNumberGenerator.Fill(bytes);
-        // Prefix with timestamp-like bytes for readability & uniqueness
         var unix = (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         bytes[0] = (byte)((unix >> 24) & 0xFF);
         bytes[1] = (byte)((unix >> 16) & 0xFF);
@@ -33,10 +33,60 @@ public static partial class ItemValidator
         return Convert.ToHexString(bytes).ToLowerInvariant();
     }
 
+    public static string GenerateUniqueMongoId(ISet<string>? avoidIds)
+    {
+        for (int attempt = 0; attempt < 64; attempt++)
+        {
+            var id = GenerateMongoId();
+            if (avoidIds == null || !avoidIds.Contains(id))
+                return id;
+        }
+        return GenerateMongoId();
+    }
+
+    public static string ComputeDerivedInsertId(string parentItemId, string slotName) =>
+        ComputeSha256Hex($"{parentItemId.Trim().ToLowerInvariant()}_insert_{slotName}")[..24];
+
+    public static string ComputeGameplaySignature(
+        CustomItemDefinition def,
+        IEnumerable<(string SlotName, string PlateTplId)>? armorChildren = null)
+    {
+        var p = def.Properties;
+        var payload = new
+        {
+            Id = def.Id.Trim().ToLowerInvariant(),
+            def.CloneFromTpl,
+            def.ParentId,
+            p.Weight,
+            p.Width,
+            p.Height,
+            p.StackMaxSize,
+            p.MagazineCapacity,
+            p.ContainerCellsH,
+            p.ContainerCellsV,
+            p.ContainerMergeSingleGrid,
+            p.ContainerFilterMode,
+            Allowed = (p.ContainerAllowedParents ?? new()).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList(),
+            p.ContainerAllowNesting,
+            p.ArmorClass,
+            p.ArmorMaterial,
+            p.InsertUniformArmorClass,
+            p.InsertUniformMaxDurability,
+            p.InsertUniformMaterial,
+            Inserts = (p.ArmorInserts ?? new()).OrderBy(x => x.SlotName, StringComparer.OrdinalIgnoreCase).ToList(),
+            Children = (armorChildren ?? Enumerable.Empty<(string, string)>())
+                .OrderBy(x => x.SlotName, StringComparer.OrdinalIgnoreCase)
+                .Select(x => $"{x.SlotName}:{x.PlateTplId}")
+                .ToList()
+        };
+        return ComputeSha256Hex(JsonSerializer.Serialize(payload));
+    }
+
     public static List<ValidationIssue> Validate(
         CustomItemDefinition item,
         Func<string, bool>? assetExists = null,
-        ISet<string>? existingIds = null)
+        ISet<string>? existingIds = null,
+        ISet<string>? reservedIds = null)
     {
         var issues = new List<ValidationIssue>();
 
@@ -49,14 +99,36 @@ public static partial class ItemValidator
                 Message = "物品 ID 必须是 24 位十六进制字符串（MongoId 格式）。"
             });
         }
-        else if (existingIds != null && existingIds.Contains(item.Id.Trim().ToLowerInvariant()))
+        else
         {
-            issues.Add(new ValidationIssue
+            var normId = item.Id.Trim().ToLowerInvariant();
+            if (normId.Equals(SchemaConstants.AkameKagaTraderId, StringComparison.OrdinalIgnoreCase))
             {
-                Severity = "Error",
-                Field = nameof(item.Id),
-                Message = $"物品 ID '{item.Id}' 已存在冲突。"
-            });
+                issues.Add(new ValidationIssue
+                {
+                    Severity = "Error",
+                    Field = nameof(item.Id),
+                    Message = $"物品 ID '{item.Id}' 与内置商人 AkameKaga 的保留 ID 冲突。"
+                });
+            }
+            else if (reservedIds != null && reservedIds.Contains(normId))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = "Error",
+                    Field = nameof(item.Id),
+                    Message = $"物品 ID '{item.Id}' 与原版物品或系统保留模板 ID 冲突，服务端将拒绝注册。"
+                });
+            }
+            else if (existingIds != null && existingIds.Contains(normId))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = "Error",
+                    Field = nameof(item.Id),
+                    Message = $"物品 ID '{item.Id}' 与已有自定义物品冲突。"
+                });
+            }
         }
 
         if (!IsValidMongoId(item.CloneFromTpl))
@@ -69,7 +141,37 @@ public static partial class ItemValidator
             });
         }
 
-        var hasName = item.Locales.Values.Any(l => !string.IsNullOrWhiteSpace(l.Name));
+        if (!string.IsNullOrWhiteSpace(item.ParentId) && !IsValidMongoId(item.ParentId))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Error",
+                Field = nameof(item.ParentId),
+                Message = "自定义基类 ParentId 格式无效（留空或填写 24 位十六进制 MongoId）。"
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(item.HandbookParentId) && !IsValidMongoId(item.HandbookParentId))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Error",
+                Field = nameof(item.HandbookParentId),
+                Message = "手册分类 HandbookParentId 格式无效（留空或填写 24 位十六进制 MongoId）。"
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(item.Models.AnimationReferenceTpl) && !IsValidMongoId(item.Models.AnimationReferenceTpl))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Error",
+                Field = "Models.AnimationReferenceTpl",
+                Message = "动画参考模板 ID 格式无效（留空或填写 24 位十六进制 MongoId）。"
+            });
+        }
+
+        var hasName = item.Locales != null && item.Locales.Values.Any(l => !string.IsNullOrWhiteSpace(l.Name));
         if (!hasName)
         {
             issues.Add(new ValidationIssue
@@ -80,7 +182,8 @@ public static partial class ItemValidator
             });
         }
 
-        if (item.Properties.Width < 1 || item.Properties.Height < 1)
+        var props = item.Properties;
+        if (props.Width < 1 || props.Height < 1)
         {
             issues.Add(new ValidationIssue
             {
@@ -90,7 +193,7 @@ public static partial class ItemValidator
             });
         }
 
-        if (item.Properties.Weight < 0)
+        if (props.Weight < 0)
         {
             issues.Add(new ValidationIssue
             {
@@ -100,7 +203,7 @@ public static partial class ItemValidator
             });
         }
 
-        if (item.Properties.StackMaxSize < 1)
+        if (props.StackMaxSize < 1)
         {
             issues.Add(new ValidationIssue
             {
@@ -108,6 +211,223 @@ public static partial class ItemValidator
                 Field = "Properties.StackMaxSize",
                 Message = "堆叠数量必须 >= 1。"
             });
+        }
+
+        if (props.ContainerCellsH.HasValue && props.ContainerCellsH.Value < 1)
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Error",
+                Field = "Properties.ContainerCellsH",
+                Message = "容器内部宽度 CellsH 必须 >= 1。"
+            });
+        }
+
+        if (props.ContainerCellsV.HasValue && props.ContainerCellsV.Value < 1)
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Error",
+                Field = "Properties.ContainerCellsV",
+                Message = "容器内部高度 CellsV 必须 >= 1。"
+            });
+        }
+
+        if (string.Equals(props.ContainerFilterMode, "Custom", StringComparison.OrdinalIgnoreCase) &&
+            (props.ContainerAllowedParents == null || props.ContainerAllowedParents.Count == 0) &&
+            !props.ContainerAllowNesting)
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Warning",
+                Field = "Properties.ContainerAllowedParents",
+                Message = "容器过滤模式为 Custom 但未勾选任何允许类别（服务端将自动回退沿用原版过滤规则）。"
+            });
+        }
+
+        if (props.ArmorClass.HasValue && (props.ArmorClass.Value < 0 || props.ArmorClass.Value > 10))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Error",
+                Field = "Properties.ArmorClass",
+                Message = "护甲等级必须在 0 到 10 之间。"
+            });
+        }
+
+        if (props.BlindnessProtection.HasValue && (props.BlindnessProtection.Value < 0 || props.BlindnessProtection.Value > 1))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Error",
+                Field = "Properties.BlindnessProtection",
+                Message = "防致盲保护值必须在 0.0 到 1.0 之间。"
+            });
+        }
+
+        if (props.InsertUniformArmorClass.HasValue && (props.InsertUniformArmorClass.Value < 0 || props.InsertUniformArmorClass.Value > 10))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Error",
+                Field = "Properties.InsertUniformArmorClass",
+                Message = "统一内衬护甲等级必须在 0 到 10 之间。"
+            });
+        }
+
+        if (props.InsertUniformMaxDurability.HasValue && props.InsertUniformMaxDurability.Value <= 0)
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Error",
+                Field = "Properties.InsertUniformMaxDurability",
+                Message = "统一内衬最大耐久必须 > 0。"
+            });
+        }
+
+        foreach (var ins in props.ArmorInserts ?? new List<ArmorInsertOverride>())
+        {
+            if (ins.ArmorClass.HasValue && (ins.ArmorClass.Value < 0 || ins.ArmorClass.Value > 10))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = "Error",
+                    Field = $"Properties.ArmorInserts[{ins.SlotName}]",
+                    Message = $"部位内衬 '{ins.SlotName}' 的护甲等级必须在 0 到 10 之间。"
+                });
+            }
+            if (ins.MaxDurability.HasValue && ins.MaxDurability.Value <= 0)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = "Error",
+                    Field = $"Properties.ArmorInserts[{ins.SlotName}]",
+                    Message = $"部位内衬 '{ins.SlotName}' 的最大耐久必须 > 0。"
+                });
+            }
+        }
+
+        // Validate CustomBuffs
+        for (int i = 0; i < (item.Effects.CustomBuffs?.Count ?? 0); i++)
+        {
+            var b = item.Effects.CustomBuffs![i];
+            if (string.IsNullOrWhiteSpace(b.BuffType))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = "Error",
+                    Field = $"Effects.CustomBuffs[{i}].BuffType",
+                    Message = $"第 {i + 1} 条自定义 Buff 缺少 BuffType。"
+                });
+            }
+            if (string.Equals(b.BuffType, "SkillRate", StringComparison.OrdinalIgnoreCase) &&
+                string.IsNullOrWhiteSpace(b.SkillName))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = "Error",
+                    Field = $"Effects.CustomBuffs[{i}].SkillName",
+                    Message = $"第 {i + 1} 条 SkillRate Buff 必须指定目标技能名（SkillName）。"
+                });
+            }
+            if (b.Duration < 0 || b.Delay < 0)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = "Error",
+                    Field = $"Effects.CustomBuffs[{i}]",
+                    Message = $"第 {i + 1} 条自定义 Buff 的持续时间与延迟不能为负数。"
+                });
+            }
+            if (b.Chance < 0 || b.Chance > 1)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = "Warning",
+                    Field = $"Effects.CustomBuffs[{i}].Chance",
+                    Message = $"第 {i + 1} 条自定义 Buff 的触发概率 Chance 建议在 0.0 ~ 1.0 之间。"
+                });
+            }
+        }
+
+        // Validate TraderOffers
+        for (int i = 0; i < (item.Acquisition.TraderOffers?.Count ?? 0); i++)
+        {
+            var o = item.Acquisition.TraderOffers![i];
+            if (!o.Enabled) continue;
+
+            if (!IsValidMongoId(o.TraderId))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = "Error",
+                    Field = $"Acquisition.TraderOffers[{i}].TraderId",
+                    Message = $"第 {i + 1} 条商人出售配置的商人 ID '{o.TraderId}' 不是有效的 24 位 MongoId。"
+                });
+            }
+            if (!IsValidMongoId(o.CurrencyTpl))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = "Error",
+                    Field = $"Acquisition.TraderOffers[{i}].CurrencyTpl",
+                    Message = $"第 {i + 1} 条商人出售配置的货币模板 ID 无效。"
+                });
+            }
+            if (o.Price <= 0)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = "Error",
+                    Field = $"Acquisition.TraderOffers[{i}].Price",
+                    Message = $"第 {i + 1} 条商人出售价格必须 > 0。"
+                });
+            }
+            if (o.LoyaltyLevel < 1 || o.LoyaltyLevel > 4)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = "Warning",
+                    Field = $"Acquisition.TraderOffers[{i}].LoyaltyLevel",
+                    Message = $"第 {i + 1} 条商人忠诚等级超出 1-4，服务端将自动钳制到 [1, 4]。"
+                });
+            }
+            if (!string.IsNullOrWhiteSpace(o.UnlockQuestId) && !IsValidMongoId(o.UnlockQuestId))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = "Error",
+                    Field = $"Acquisition.TraderOffers[{i}].UnlockQuestId",
+                    Message = $"第 {i + 1} 条商人解锁任务 ID '{o.UnlockQuestId}' 不是有效的 24 位 MongoId。"
+                });
+            }
+        }
+
+        // Validate Audio clips
+        if (string.Equals(item.Audio.Mode, "Custom", StringComparison.OrdinalIgnoreCase))
+        {
+            for (int i = 0; i < (item.Audio.Clips?.Count ?? 0); i++)
+            {
+                var clip = item.Audio.Clips![i];
+                if (clip.DelaySeconds < 0)
+                {
+                    issues.Add(new ValidationIssue
+                    {
+                        Severity = "Error",
+                        Field = $"Audio.Clips[{i}].DelaySeconds",
+                        Message = $"第 {i + 1} 条音效触发延迟不能为负数。"
+                    });
+                }
+                if (clip.Volume < 0 || clip.Volume > 2.0f)
+                {
+                    issues.Add(new ValidationIssue
+                    {
+                        Severity = "Warning",
+                        Field = $"Audio.Clips[{i}].Volume",
+                        Message = $"第 {i + 1} 条音效音量建议设置在 0.0 ~ 2.0 之间。"
+                    });
+                }
+            }
         }
 
         if (assetExists != null)
@@ -129,7 +449,7 @@ public static partial class ItemValidator
 
             if (string.Equals(item.Audio.Mode, "Custom", StringComparison.OrdinalIgnoreCase))
             {
-                foreach (var clip in item.Audio.Clips)
+                foreach (var clip in item.Audio.Clips ?? new List<AudioStageClip>())
                 {
                     if (!string.IsNullOrWhiteSpace(clip.AudioPath) && !assetExists($"audio/{clip.AudioPath.TrimStart('/')}"))
                     {

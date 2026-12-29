@@ -57,6 +57,7 @@ public sealed class OfflineCatalog
     private Dictionary<string, List<VanillaArmorInsertInfo>> _lockedInsertsByItem = new(StringComparer.OrdinalIgnoreCase);
     private List<OfflineTrader> _traders = new();
     private List<string> _buffs = new();
+    private List<string> _buffTypes = new();
 
     public List<VanillaArmorInsertInfo> GetLockedArmorInserts(string? tplId)
     {
@@ -130,6 +131,12 @@ public sealed class OfflineCatalog
 
     public List<OfflineTrader> GetTraders() { EnsureLoaded(); return _traders; }
     public List<string> GetBuffs() { EnsureLoaded(); return _buffs; }
+    public List<string> GetBuffTypes() { EnsureLoaded(); return _buffTypes; }
+    public HashSet<string> GetAllVanillaItemIds()
+    {
+        EnsureLoaded();
+        return new HashSet<string>(_itemsById.Keys, StringComparer.OrdinalIgnoreCase);
+    }
 
     public OfflineVanillaItem? GetItemById(string? tplId)
     {
@@ -218,6 +225,20 @@ public sealed class OfflineCatalog
                 buffs.ValueKind == JsonValueKind.Object)
             {
                 _buffs = buffs.EnumerateObject().Select(p => p.Name).OrderBy(x => x).ToList();
+                var discoveredTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var grp in buffs.EnumerateObject())
+                {
+                    if (grp.Value.ValueKind != JsonValueKind.Array) continue;
+                    foreach (var el in grp.Value.EnumerateArray())
+                    {
+                        if (el.TryGetProperty("BuffType", out var bt) && bt.ValueKind == JsonValueKind.String)
+                        {
+                            var s = bt.GetString();
+                            if (!string.IsNullOrWhiteSpace(s)) discoveredTypes.Add(s);
+                        }
+                    }
+                }
+                _buffTypes = discoveredTypes.OrderBy(x => x).ToList();
             }
         }
         catch (Exception ex) { LastError = $"globals.json: {ex.Message}"; }

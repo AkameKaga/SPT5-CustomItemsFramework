@@ -7,6 +7,7 @@
         WindowStartupLocation="CenterScreen"
         WindowStyle="None" ResizeMode="CanResize"
         StateChanged="Window_StateChanged"
+        Closing="Window_Closing"
         Background="{StaticResource BgBrush}">
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="46" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0"/>
@@ -230,7 +231,7 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- Single clean Name & Description card -->
+                            <!-- Bilingual Name & Description card -->
                             <Border Style="{StaticResource CardBorder}">
                                 <StackPanel>
                                     <TextBlock Tag="loc:sec_name_desc" Style="{StaticResource SectionTitle}"/>
@@ -239,7 +240,35 @@
                                         <StackPanel Margin="0,0,0,8"><TextBlock Tag="loc:lbl_short" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtItemShort"/></StackPanel>
                                     </UniformGrid>
                                     <TextBlock Tag="loc:lbl_desc" Style="{StaticResource FieldLabel}"/>
-                                    <TextBox x:Name="TxtItemDesc" AcceptsReturn="True" TextWrapping="Wrap" Height="80"/>
+                                    <TextBox x:Name="TxtItemDesc" AcceptsReturn="True" TextWrapping="Wrap" Height="64" Margin="0,0,0,10"/>
+                                    <UniformGrid Columns="2">
+                                        <StackPanel Margin="0,0,10,8"><TextBlock Tag="loc:lbl_name_en" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtItemNameEn"/></StackPanel>
+                                        <StackPanel Margin="0,0,0,8"><TextBlock Tag="loc:lbl_short_en" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtItemShortEn"/></StackPanel>
+                                    </UniformGrid>
+                                    <TextBlock Tag="loc:lbl_desc_en" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="TxtItemDescEn" AcceptsReturn="True" TextWrapping="Wrap" Height="56"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Custom Icon card -->
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Tag="loc:sec_custom_icon" Style="{StaticResource SectionTitle}"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="68"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Width="60" Height="60" CornerRadius="6" Background="#0A0D12" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1">
+                                            <Image x:Name="ImgCustomIconPreview" Stretch="Uniform" Margin="3"/>
+                                        </Border>
+                                        <ComboBox x:Name="CmbCustomIcon" Grid.Column="1" VerticalAlignment="Center" Margin="10,0,10,0" SelectionChanged="CmbCustomIcon_SelectionChanged"/>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Tag="loc:btn_imp_icon" Style="{StaticResource PrimaryBtn}" Click="BrowseCustomIcon_Click" Margin="0,0,6,0"/>
+                                            <Button Tag="loc:btn_clear_icon" Click="ClearCustomIcon_Click"/>
+                                        </StackPanel>
+                                    </Grid>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -261,6 +290,7 @@
                                         <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_hb_price" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtHandbookPrice"/></StackPanel>
                                         <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_flea_price" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtFleaPrice"/></StackPanel>
                                         <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_max_dur" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtMaxDurability"/></StackPanel>
+                                        <StackPanel Margin="0,0,0,0"><TextBlock Tag="loc:lbl_item_sound" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CmbItemSound"/></StackPanel>
                                     </UniformGrid>
                                 </StackPanel>
                             </Border>

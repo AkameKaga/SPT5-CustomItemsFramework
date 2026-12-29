@@ -112,6 +112,10 @@ public partial class MainWindow : Window
         ("WeightLimit", "负重上限倍率 (WeightLimit)", "Weight Limit"),
         ("DamageModifier", "受伤减免/增伤 (DamageModifier)", "Damage Modifier"),
         ("SkillRate", "技能等级加成 (SkillRate)", "Skill Boost"),
+        ("RemoveAllBloodLosses", "清除/免疫流血 (RemoveAllBloodLosses)", "Remove All Bleeding"),
+        ("Antidote", "解毒/抗毒 (Antidote)", "Antidote"),
+        ("BodyTemperature", "体温调节 (BodyTemperature)", "Body Temperature"),
+        ("StomachBloodloss", "胃部出血/止血 (StomachBloodloss)", "Stomach Bloodloss"),
         ("HandsTremor", "手部颤抖副作用 (HandsTremor)", "Hands Tremor"),
         ("QuantumTunnelling", "视野隧道副作用 (TunnelVision)", "Tunnel Vision"),
         ("Contusion", "耳鸣震荡副作用 (Contusion)", "Contusion"),
@@ -223,6 +227,7 @@ public partial class MainWindow : Window
     private List<OfflineTrader> _traders = new();
     private CustomItemDefinition? _current;
     private string _originalItemId = string.Empty;
+    private string _savedSnapshotJson = string.Empty;
     private bool _isNew;
     private bool _suppressSlotEvents;
     private bool _suppressListSelect;
@@ -334,12 +339,16 @@ public partial class MainWindow : Window
                 cur = cur.Parent;
             }
         }
-        return Directory.Exists(@"F:\TaskForce141\SPT5.0\SPT_Runtime") ? @"F:\TaskForce141\SPT5.0" : AppContext.BaseDirectory.TrimEnd('\\', '/');
+        var envRoot = Environment.GetEnvironmentVariable("SPT_ROOT");
+        if (!string.IsNullOrWhiteSpace(envRoot) && Directory.Exists(envRoot))
+            return envRoot.TrimEnd('\\', '/');
+        return AppContext.BaseDirectory.TrimEnd('\\', '/');
     }
 
     private void InitStaticDropdowns()
     {
         CmbBgColor.ItemsSource = BgColors.Select(c => c.GetLabel(_isEnglish)).ToList();
+        CmbItemSound.ItemsSource = ItemSounds.Select(s => s.GetLabel(_isEnglish)).ToList();
         CmbAudioMode.ItemsSource = AudioModes.Select(a => a.GetLabel(_isEnglish)).ToList();
         CmbContainerFilterMode.ItemsSource = ContainerFilterModes.Select(m => m.GetLabel(_isEnglish)).ToList();
         if (CmbContainerFilterMode.SelectedIndex < 0) CmbContainerFilterMode.SelectedIndex = 0;
@@ -467,6 +476,10 @@ public partial class MainWindow : Window
 
     private void RefreshAssetDropdowns()
     {
+        var icons = new List<string> { "" };
+        icons.AddRange(_store.ListAssets("icons"));
+        CmbCustomIcon.ItemsSource = icons;
+
         var models = new List<string> { "" };
         models.AddRange(_store.ListAssets("models"));
         CmbSlotModel.ItemsSource = models;
@@ -550,11 +563,81 @@ public partial class MainWindow : Window
         {
             if (_current != null && !_isNew && vm.Item.Id.Equals(_current.Id, StringComparison.OrdinalIgnoreCase))
                 return;
+
+            if (!ConfirmDiscardUnsavedChanges())
+            {
+                // Revert sidebar selection back to current item
+                _suppressListSelect = true;
+                try
+                {
+                    if (_current != null && ItemListBox.ItemsSource is IEnumerable<SidebarItemVm> list)
+                        ItemListBox.SelectedItem = list.FirstOrDefault(x => x.Item.Id.Equals(_current.Id, StringComparison.OrdinalIgnoreCase));
+                }
+                finally { _suppressListSelect = false; }
+                return;
+            }
+
             _current = CloneJson(vm.Item);
             _originalItemId = _current.Id;
             _isNew = false;
             BindCurrentToForm();
         }
+    }
+
+    private void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        if (!ConfirmDiscardUnsavedChanges())
+            e.Cancel = true;
+    }
+
+    private bool HasUnsavedChanges()
+    {
+        if (_current == null) return false;
+        if (_isNew) return true;
+        var clone = CloneJson(_current);
+        var savedCur = _current;
+        try
+        {
+            _current = clone;
+            CollectFormToCurrent();
+            clone.UpdatedAtUtc = default;
+            var nowJson = JsonSerializer.Serialize(clone);
+            return !string.Equals(nowJson, _savedSnapshotJson, StringComparison.Ordinal);
+        }
+        finally
+        {
+            _current = savedCur;
+        }
+    }
+
+    private void CaptureSavedSnapshot()
+    {
+        if (_current == null) { _savedSnapshotJson = string.Empty; return; }
+        var snap = CloneJson(_current);
+        var savedCur = _current;
+        try
+        {
+            _current = snap;
+            CollectFormToCurrent();
+            snap.UpdatedAtUtc = default;
+            _savedSnapshotJson = JsonSerializer.Serialize(snap);
+        }
+        finally
+        {
+            _current = savedCur;
+        }
+    }
+
+    private bool ConfirmDiscardUnsavedChanges()
+    {
+        if (!HasUnsavedChanges()) return true;
+        var msg = _isEnglish
+            ? "You have unsaved changes to the current item.\n\nYes = Save and continue\nNo = Discard changes\nCancel = Stay on current item"
+            : "当前物品有尚未保存的修改。\n\n是 = 保存并继续\n否 = 放弃修改\n取消 = 留在当前物品";
+        var res = MessageBox.Show(msg, _isEnglish ? "Unsaved Changes" : "未保存的修改", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (res == MessageBoxResult.Cancel) return false;
+        if (res == MessageBoxResult.Yes) return TrySaveCurrentInternal();
+        return true;
     }
 
     private void BindCurrentToForm()
@@ -574,22 +657,17 @@ public partial class MainWindow : Window
         int bgIdx = Array.FindIndex(BgColors, b => b.Key.Equals(c.BackgroundColor, StringComparison.OrdinalIgnoreCase));
         CmbBgColor.SelectedIndex = bgIdx >= 0 ? bgIdx : 0;
 
-        ItemLocaleText? primaryLocale;
-        if (_isEnglish)
-        {
-            primaryLocale = c.Locales.TryGetValue("en", out var en) && !string.IsNullOrWhiteSpace(en.Name)
-                ? en
-                : (c.Locales.TryGetValue("ch", out var ch) ? ch : c.Locales.Values.FirstOrDefault());
-        }
-        else
-        {
-            primaryLocale = c.Locales.TryGetValue("ch", out var ch) && !string.IsNullOrWhiteSpace(ch.Name)
-                ? ch
-                : (c.Locales.TryGetValue("en", out var en) ? en : c.Locales.Values.FirstOrDefault());
-        }
-        TxtItemName.Text = primaryLocale?.Name ?? "";
-        TxtItemShort.Text = primaryLocale?.ShortName ?? "";
-        TxtItemDesc.Text = primaryLocale?.Description ?? "";
+        c.Locales.TryGetValue("ch", out var chLoc);
+        c.Locales.TryGetValue("en", out var enLoc);
+        TxtItemName.Text = chLoc?.Name ?? "";
+        TxtItemShort.Text = chLoc?.ShortName ?? "";
+        TxtItemDesc.Text = chLoc?.Description ?? "";
+        TxtItemNameEn.Text = enLoc?.Name ?? "";
+        TxtItemShortEn.Text = enLoc?.ShortName ?? "";
+        TxtItemDescEn.Text = enLoc?.Description ?? "";
+
+        CmbCustomIcon.SelectedItem = c.CustomIconPath ?? "";
+        UpdateCustomIconPreview(c.CustomIconPath);
 
         RefreshCloneAndAnimCards();
         UpdateDynamicPropertyCards();
@@ -602,6 +680,8 @@ public partial class MainWindow : Window
         TxtHandbookPrice.Text = p.HandbookPrice.ToString(CultureInfo.InvariantCulture);
         TxtFleaPrice.Text = p.FleaPrice.ToString(CultureInfo.InvariantCulture);
         TxtMaxDurability.Text = p.MaxDurability?.ToString(CultureInfo.InvariantCulture) ?? "";
+        int sndIdx = Array.FindIndex(ItemSounds, s => s.Key.Equals(p.ItemSound ?? "", StringComparison.OrdinalIgnoreCase));
+        CmbItemSound.SelectedIndex = sndIdx >= 0 ? sndIdx : 0;
 
         TxtMedUseTime.Text = p.MedUseTime?.ToString(CultureInfo.InvariantCulture) ?? "";
         TxtMaxHp.Text = p.MaxHpResource?.ToString(CultureInfo.InvariantCulture) ?? "";
@@ -691,6 +771,45 @@ public partial class MainWindow : Window
             chk.IsChecked = selectedMaps.Contains(mapKey);
 
         RebuildTraderOffersPanel();
+        CaptureSavedSnapshot();
+    }
+
+    private void UpdateCustomIconPreview(string? iconRelPath)
+    {
+        if (string.IsNullOrWhiteSpace(iconRelPath))
+        {
+            ImgCustomIconPreview.Source = _iconCache.GetCachedImmediate(_selectedCloneTpl);
+            return;
+        }
+        var full = _store.ResolveSafeAssetPath($"icons/{iconRelPath.TrimStart('/')}");
+        ImgCustomIconPreview.Source = full != null ? LoadBitmapSafe(full) : null;
+    }
+
+    private void CmbCustomIcon_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        UpdateCustomIconPreview(CmbCustomIcon.SelectedItem?.ToString());
+    }
+
+    private void BrowseCustomIcon_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Filter = "图标图片 (*.png;*.jpg;*.jpeg;*.webp)|*.png;*.jpg;*.jpeg;*.webp" };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            var name = _store.ImportAssetFile("icons", dlg.FileName);
+            RefreshAssetDropdowns();
+            CmbCustomIcon.SelectedItem = name;
+            UpdateCustomIconPreview(name);
+            SetToast($"已导入自定义图标: assets/icons/{name}", false);
+        }
+        catch (Exception ex) { SetToast($"导入图标失败: {ex.Message}", true); }
+    }
+
+    private void ClearCustomIcon_Click(object sender, RoutedEventArgs e)
+    {
+        CmbCustomIcon.SelectedItem = "";
+        UpdateCustomIconPreview("");
     }
 
     private void RefreshCloneAndAnimCards()
@@ -1031,16 +1150,35 @@ public partial class MainWindow : Window
     {
         CustomBuffsPanel.Children.Clear();
         if (_current == null) return;
+
+        // Combine built-in options + any extra BuffTypes discovered from globals.json
+        var options = BuffTypeOptions.ToList();
+        foreach (var extra in _catalog.GetBuffTypes())
+        {
+            if (!options.Any(o => o.Type.Equals(extra, StringComparison.OrdinalIgnoreCase)))
+                options.Add((extra, extra, extra));
+        }
+
         for (int i = 0; i < _current.Effects.CustomBuffs.Count; i++)
         {
             int idx = i;
             var b = _current.Effects.CustomBuffs[idx];
+
+            // Preserve any unknown custom BuffType verbatim instead of silently overwriting with index 0!
+            var rowOptions = options.ToList();
+            if (!string.IsNullOrWhiteSpace(b.BuffType) &&
+                !rowOptions.Any(o => o.Type.Equals(b.BuffType, StringComparison.OrdinalIgnoreCase)))
+            {
+                rowOptions.Add((b.BuffType, b.BuffType, b.BuffType));
+            }
+
             var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.6, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.7, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.7, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.7, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.65, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.6, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.6, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var cmbSkill = new ComboBox
@@ -1057,21 +1195,32 @@ public partial class MainWindow : Window
 
             var cmbType = new ComboBox
             {
-                ItemsSource = BuffTypeOptions.Select(x => _isEnglish ? x.LabelEn : x.LabelCh).ToList(),
-                SelectedIndex = Math.Max(0, Array.FindIndex(BuffTypeOptions, x => x.Type.Equals(b.BuffType, StringComparison.OrdinalIgnoreCase))),
+                ItemsSource = rowOptions.Select(x => _isEnglish ? x.LabelEn : x.LabelCh).ToList(),
+                SelectedIndex = Math.Max(0, rowOptions.FindIndex(x => x.Type.Equals(b.BuffType, StringComparison.OrdinalIgnoreCase))),
                 Margin = new Thickness(0, 0, 6, 0)
             };
             cmbType.SelectionChanged += (_, _) =>
             {
-                if (cmbType.SelectedIndex >= 0 && cmbType.SelectedIndex < BuffTypeOptions.Length)
+                if (cmbType.SelectedIndex >= 0 && cmbType.SelectedIndex < rowOptions.Count)
                 {
-                    b.BuffType = BuffTypeOptions[cmbType.SelectedIndex].Type;
+                    b.BuffType = rowOptions[cmbType.SelectedIndex].Type;
                     cmbSkill.IsEnabled = string.Equals(b.BuffType, "SkillRate", StringComparison.OrdinalIgnoreCase);
                 }
             };
 
             var tbVal = new TextBox { Text = b.Value.ToString(CultureInfo.InvariantCulture), Margin = new Thickness(0, 0, 6, 0) };
             tbVal.TextChanged += (_, _) => b.Value = ParseD(tbVal.Text, 1);
+
+            var chkAbs = new CheckBox
+            {
+                Content = _isEnglish ? "Abs" : "绝对值",
+                IsChecked = b.AbsoluteValue,
+                ToolTip = _isEnglish ? "Checked = Absolute value; Unchecked = Percentage (e.g. DamageModifier)" : "勾选 = 绝对数值；取消勾选 = 百分比模式（如受伤减免 DamageModifier）",
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(2, 0, 8, 5)
+            };
+            chkAbs.Checked += (_, _) => b.AbsoluteValue = true;
+            chkAbs.Unchecked += (_, _) => b.AbsoluteValue = false;
 
             var tbDur = new TextBox { Text = b.Duration.ToString(CultureInfo.InvariantCulture), Margin = new Thickness(0, 0, 6, 0) };
             tbDur.TextChanged += (_, _) => b.Duration = ParseD(tbDur.Text, 60);
@@ -1087,8 +1236,8 @@ public partial class MainWindow : Window
             var w1 = WrapMini(_isEnglish ? "Value" : "数值", tbVal);
             var w2 = WrapMini(_isEnglish ? "Dur(s)" : "持续(s)", tbDur);
             var w3 = WrapMini(_isEnglish ? "Delay(s)" : "延迟(s)", tbDel);
-            Grid.SetColumn(w0, 0); Grid.SetColumn(wSkill, 1); Grid.SetColumn(w1, 2); Grid.SetColumn(w2, 3); Grid.SetColumn(w3, 4); Grid.SetColumn(delBtn, 5);
-            row.Children.Add(w0); row.Children.Add(wSkill); row.Children.Add(w1); row.Children.Add(w2); row.Children.Add(w3); row.Children.Add(delBtn);
+            Grid.SetColumn(w0, 0); Grid.SetColumn(wSkill, 1); Grid.SetColumn(w1, 2); Grid.SetColumn(chkAbs, 3); Grid.SetColumn(w2, 4); Grid.SetColumn(w3, 5); Grid.SetColumn(delBtn, 6);
+            row.Children.Add(w0); row.Children.Add(wSkill); row.Children.Add(w1); row.Children.Add(chkAbs); row.Children.Add(w2); row.Children.Add(w3); row.Children.Add(delBtn);
             CustomBuffsPanel.Children.Add(row);
         }
     }
@@ -1120,8 +1269,8 @@ public partial class MainWindow : Window
             var tbDel = new TextBox { Text = cl.DelaySeconds.ToString(CultureInfo.InvariantCulture), Margin = new Thickness(0, 0, 6, 0) };
             tbDel.TextChanged += (_, _) => cl.DelaySeconds = ParseF(tbDel.Text, 0);
 
-            var tbVol = new TextBox { Text = Math.Clamp(cl.Volume, 0f, 1f).ToString(CultureInfo.InvariantCulture), Margin = new Thickness(0, 0, 6, 0) };
-            tbVol.TextChanged += (_, _) => cl.Volume = Math.Clamp(ParseF(tbVol.Text, 1f), 0f, 1f);
+            var tbVol = new TextBox { Text = Math.Clamp(cl.Volume, 0f, 2f).ToString(CultureInfo.InvariantCulture), Margin = new Thickness(0, 0, 6, 0) };
+            tbVol.TextChanged += (_, _) => cl.Volume = Math.Clamp(ParseF(tbVol.Text, 1f), 0f, 2f);
 
             var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
             var playBtn = new Button { Content = _isEnglish ? "▶ Play" : "▶ 试听", Margin = new Thickness(0, 0, 5, 0) };
@@ -1133,7 +1282,7 @@ public partial class MainWindow : Window
             var w0 = WrapMini(_isEnglish ? "Stage" : "触发阶段", cmbStage);
             var w1 = WrapMini(_isEnglish ? "Audio File" : "音频文件", cmbFile);
             var w2 = WrapMini(_isEnglish ? "Delay(s)" : "延迟(s)", tbDel);
-            var w3 = WrapMini(_isEnglish ? "Vol (0-1)" : "音量(0-1)", tbVol);
+            var w3 = WrapMini(_isEnglish ? "Vol (0-2)" : "音量(0-2)", tbVol);
             Grid.SetColumn(w0, 0); Grid.SetColumn(w1, 1); Grid.SetColumn(w2, 2); Grid.SetColumn(w3, 3); Grid.SetColumn(btns, 4);
             row.Children.Add(w0); row.Children.Add(w1); row.Children.Add(w2); row.Children.Add(w3); row.Children.Add(btns);
             AudioClipsPanel.Children.Add(row);
@@ -1255,19 +1404,20 @@ public partial class MainWindow : Window
         c.CloneFromTpl = _selectedCloneTpl;
         c.Category = GetSelectedCategoryKey();
         c.BackgroundColor = CmbBgColor.SelectedIndex >= 0 && CmbBgColor.SelectedIndex < BgColors.Length ? BgColors[CmbBgColor.SelectedIndex].Key : "orange";
-        // Preserve existing CustomIconPath instead of clearing it
+        c.CustomIconPath = CmbCustomIcon.SelectedItem?.ToString() ?? "";
 
-        var editedLocale = new ItemLocaleText { Name = TxtItemName.Text, ShortName = TxtItemShort.Text, Description = TxtItemDesc.Text };
-        var activeLang = _isEnglish ? "en" : "ch";
-        var otherLang = _isEnglish ? "ch" : "en";
-        c.Locales[activeLang] = editedLocale;
-        bool otherIsDefaultOrEmpty = !c.Locales.TryGetValue(otherLang, out var existingOther) ||
-                                     string.IsNullOrWhiteSpace(existingOther.Name) ||
-                                     existingOther.Name is "New Custom Item" or "新建独立物品";
-        if (otherIsDefaultOrEmpty)
+        c.Locales["ch"] = new ItemLocaleText
         {
-            c.Locales[otherLang] = new ItemLocaleText { Name = TxtItemName.Text, ShortName = TxtItemShort.Text, Description = TxtItemDesc.Text };
-        }
+            Name = TxtItemName.Text,
+            ShortName = TxtItemShort.Text,
+            Description = TxtItemDesc.Text
+        };
+        c.Locales["en"] = new ItemLocaleText
+        {
+            Name = string.IsNullOrWhiteSpace(TxtItemNameEn.Text) ? TxtItemName.Text : TxtItemNameEn.Text,
+            ShortName = string.IsNullOrWhiteSpace(TxtItemShortEn.Text) ? TxtItemShort.Text : TxtItemShortEn.Text,
+            Description = string.IsNullOrWhiteSpace(TxtItemDescEn.Text) ? TxtItemDesc.Text : TxtItemDescEn.Text
+        };
 
         c.Properties.Weight = ParseD(TxtWeight.Text, 0.4);
         c.Properties.Width = Math.Max(1, (int)ParseD(TxtWidth.Text, 1));
@@ -1275,7 +1425,9 @@ public partial class MainWindow : Window
         c.Properties.StackMaxSize = Math.Max(1, (int)ParseD(TxtStack.Text, 1));
         c.Properties.HandbookPrice = ParseD(TxtHandbookPrice.Text, 35000);
         c.Properties.FleaPrice = ParseD(TxtFleaPrice.Text, 45000);
-        // Preserve existing ItemSound instead of clearing it
+        c.Properties.ItemSound = CmbItemSound.SelectedIndex >= 0 && CmbItemSound.SelectedIndex < ItemSounds.Length
+            ? ItemSounds[CmbItemSound.SelectedIndex].Key
+            : "";
         c.Properties.MaxDurability = ParseNullableD(TxtMaxDurability.Text);
 
         c.Properties.MedUseTime = ParseNullableD(TxtMedUseTime.Text);
@@ -1361,10 +1513,11 @@ public partial class MainWindow : Window
         c.Effects.DamageEffects.Clear();
         foreach (var (key, ctrls) in _dmgControls)
         {
+            if (ctrls.En.IsChecked != true) continue;
             prevDamageEffects.TryGetValue(key, out var oldDmg);
             c.Effects.DamageEffects[key] = new DamageEffectEntry
             {
-                Enabled = ctrls.En.IsChecked == true,
+                Enabled = true,
                 Delay = oldDmg?.Delay ?? 0,
                 FadeOut = oldDmg?.FadeOut ?? 0,
                 Duration = ParseD(ctrls.Dur.Text, 0),
@@ -1430,36 +1583,53 @@ public partial class MainWindow : Window
         SetToast("已复制物品，点击“保存当前物品”生效。", false);
     }
 
-    private void SaveCurrent_Click(object sender, RoutedEventArgs e)
+    private void SaveCurrent_Click(object sender, RoutedEventArgs e) => TrySaveCurrentInternal();
+
+    private bool TrySaveCurrentInternal()
     {
-        if (_current == null) return;
+        if (_current == null) return true;
         CollectFormToCurrent();
         bool idChanged = !_isNew && !string.Equals(_current.Id, _originalItemId, StringComparison.OrdinalIgnoreCase);
-        var (ok, issues) = _store.SaveItem(_current, _isNew || idChanged);
+        var reservedIds = _catalog.GetAllVanillaItemIds();
+        var (ok, issues) = _store.SaveItem(_current, _isNew || idChanged, reservedIds);
         if (!ok)
         {
             var errMsg = string.Join("\n", issues.Select(i => $"[{i.Severity}] {i.Message}"));
             MessageBox.Show(errMsg, "保存校验失败", MessageBoxButton.OK, MessageBoxImage.Error);
             SetToast("保存失败，请检查校验错误。", true);
-            return;
+            return false;
         }
         _isNew = false;
         _originalItemId = _current.Id;
+        CaptureSavedSnapshot();
         ReloadAll();
         var warns = issues.Where(i => i.Severity == "Warning").ToList();
         SetToast(warns.Count > 0 ? $"已保存（有 {warns.Count} 条警告：{warns[0].Message}）" : "已保存并自动备份！重启 SPT.Server.exe 后生效。", false);
+        return true;
     }
 
     private void DeleteCurrent_Click(object sender, RoutedEventArgs e)
     {
         if (_current == null || _isNew) return;
+
+        var derivedIds = (_current.Properties.ArmorInserts ?? new())
+            .Where(x => !string.IsNullOrWhiteSpace(x.SlotName))
+            .Select(x => ItemValidator.ComputeDerivedInsertId(_current.Id, x.SlotName))
+            .ToList();
+        var profileHits = _store.ScanProfilesHoldingItem(_current.Id, derivedIds);
+        var hitInfo = profileHits.Count > 0
+            ? "\n\n🔴 检测到本地玩家存档正持有此物品（含派生内衬）：\n" +
+              string.Join("\n", profileHits.Select(h => $"  • {h.ProfileFile}: 共 {h.Count} 处引用"))
+            : "\n\n🟢 本地存档只读扫描未发现直接引用。";
+
         var res = MessageBox.Show(
-            $"⚠️ 删除物品前警告：\n\n如果已有存档的仓库或角色身上持有此物品，删除后可能导致存档加载异常！\n建议先在游戏中出售/丢弃，或仅取消勾选“启用此物品”。\n\n确定仍要删除并备份该物品吗？",
+            $"⚠️ 删除物品前警告：\n\n如果已有存档的仓库或角色身上持有此物品，删除后可能导致存档加载异常！\n建议先在游戏中出售/丢弃，或仅取消勾选“启用此物品”。{hitInfo}\n\n确定仍要删除并备份该物品吗？",
             "确认删除物品", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (res != MessageBoxResult.Yes) return;
 
         _store.DeleteItem(_current.Id);
         _current = null;
+        _savedSnapshotJson = string.Empty;
         ReloadAll();
         SetToast("已删除物品（原配置已备份至 backups/ 目录）。", false);
     }
@@ -1471,23 +1641,25 @@ public partial class MainWindow : Window
 
         try
         {
+            var reserved = _catalog.GetAllVanillaItemIds();
             if (dlg.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
-                var (itemsN, assetsN) = _store.ImportPackageZip(dlg.FileName);
+                var (itemsN, assetsN) = _store.ImportPackageZip(dlg.FileName, reserved);
                 ReloadAll();
                 SetToast(_isEnglish
                     ? $"Imported ZIP package: {itemsN} item(s), {assetsN} asset file(s)."
-                    : $"已自动解压导入物品包：{itemsN} 个物品，{assetsN} 个资源文件（重启服务端生效）。", itemsN == 0 && assetsN == 0);
+                    : $"已安全校验并导入物品包：{itemsN} 个物品，{assetsN} 个资源文件（重启服务端生效）。", itemsN == 0 && assetsN == 0);
             }
             else
             {
-                int n = _store.ImportItemsFromJson(File.ReadAllText(dlg.FileName));
+                int n = _store.ImportItemsFromJson(File.ReadAllText(dlg.FileName), reserved);
                 ReloadAll();
                 SetToast(_isEnglish ? $"Imported {n} item(s)." : $"已导入 {n} 个物品配置。", n == 0);
             }
         }
         catch (Exception ex)
         {
+            MessageBox.Show(ex.Message, _isEnglish ? "Import Failed" : "导入失败（原数据未受影响）", MessageBoxButton.OK, MessageBoxImage.Error);
             SetToast($"导入失败: {ex.Message}", true);
         }
     }
@@ -1523,7 +1695,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void GenId_Click(object sender, RoutedEventArgs e) => TxtId.Text = ItemValidator.GenerateMongoId();
+    private void GenId_Click(object sender, RoutedEventArgs e)
+    {
+        var avoid = _catalog.GetAllVanillaItemIds();
+        foreach (var it in _allItems) avoid.Add(it.Id);
+        TxtId.Text = ItemValidator.GenerateUniqueMongoId(avoid);
+    }
 
     private void PickCloneTpl_Click(object sender, RoutedEventArgs e)
     {
@@ -1531,7 +1708,12 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog() == true && dlg.SelectedItem != null)
         {
             _selectedCloneTpl = dlg.SelectedItem.Id;
-            // Auto-switch category to match picked vanilla item group
+            if (_current != null)
+            {
+                // Clear stale ParentId & HandbookParentId when switching clone source so the item inherits the new template's hierarchy
+                _current.ParentId = string.Empty;
+                _current.HandbookParentId = string.Empty;
+            }
             var grp = dlg.SelectedItem.GroupKey;
             int idx = _categories.FindIndex(c => c.Key.Equals(grp, StringComparison.OrdinalIgnoreCase));
             if (idx >= 0) CmbCategory.SelectedIndex = idx;
@@ -1610,7 +1792,11 @@ public partial class MainWindow : Window
     private void CmbModelSlotSelect_SelectionChanged(object sender, SelectionChangedEventArgs e) => BindSelectedModelSlot();
     private void ModelSlotField_Changed(object sender, RoutedEventArgs e) => SyncSelectedModelSlotFromUi();
     private void ModelSlotText_Changed(object sender, TextChangedEventArgs e) => SyncSelectedModelSlotFromUi();
-    private void ReloadAll_Click(object sender, RoutedEventArgs e) => ReloadAll();
+    private void ReloadAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ConfirmDiscardUnsavedChanges()) return;
+        ReloadAll();
+    }
 
     private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 

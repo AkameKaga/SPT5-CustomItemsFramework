@@ -4,7 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
-    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <RequiresSptServer>true</RequiresSptServer>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,19 +17,19 @@
 
   <ItemGroup>
     <Reference Include="SPTarkov.Server.Core">
-      <HintPath>F:\TaskForce141\SPT5.0\SPT_Runtime\SPTarkov.Server.Core.dll</HintPath>
+      <HintPath>$(SptServerDir)\SPTarkov.Server.Core.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="SPTarkov.DI">
-      <HintPath>F:\TaskForce141\SPT5.0\SPT_Runtime\SPTarkov.DI.dll</HintPath>
+      <HintPath>$(SptServerDir)\SPTarkov.DI.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="SPTarkov.Common">
-      <HintPath>F:\TaskForce141\SPT5.0\SPT_Runtime\SPTarkov.Common.dll</HintPath>
+      <HintPath>$(SptServerDir)\SPTarkov.Common.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="SemanticVersioning">
-      <HintPath>F:\TaskForce141\SPT5.0\SPT_Runtime\SemanticVersioning.dll</HintPath>
+      <HintPath>$(SptServerDir)\SemanticVersioning.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

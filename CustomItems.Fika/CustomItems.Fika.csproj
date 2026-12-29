@@ -4,13 +4,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
-  </PropertyGroup>
-
-  <PropertyGroup>
-    <SptRoot>F:\TaskForce141\SPT5.0</SptRoot>
-    <BepInExCore>$(SptRoot)\BepInEx\core</BepInExCore>
-    <InteropDir>$(SptRoot)\BepInEx\interop</InteropDir>
-    <FikaDir>$(SptRoot)\BepInEx\plugins\Fika</FikaDir>
+    <RequiresSptClient>true</RequiresSptClient>
+    <RequiresFika>true</RequiresFika>
   </PropertyGroup>
 
   <ItemGroup>
@@ -31,6 +26,6 @@
     <Reference Include="Assembly-CSharp"><HintPath>$(InteropDir)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Il2Cppmscorlib"><HintPath>$(InteropDir)\Il2Cppmscorlib.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(InteropDir)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="UnityEngine.MathematicsModule"><HintPath>$(InteropDir)\UnityEngine.MathematicsModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.MathematicsModule" Condition="Exists('$(InteropDir)\UnityEngine.MathematicsModule.dll')"><HintPath>$(InteropDir)\UnityEngine.MathematicsModule.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 </Project>

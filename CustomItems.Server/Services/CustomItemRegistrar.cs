@@ -303,6 +303,9 @@ public sealed class CustomItemRegistrar : IOnLoad
 
         var childList = new List<(string SlotName, string PlateTplId)>();
 
+        // Lookup fallback default plates from vanilla ItemPresets for slots whose template Filter.Plate is empty
+        var vanillaPresetSlots = FindDefaultPresetChildren(def.CloneFromTpl);
+
         foreach (var slot in slots)
         {
             var slotName = slot.Name ?? string.Empty;
@@ -311,7 +314,10 @@ public sealed class CustomItemRegistrar : IOnLoad
 
             var plateTplStr = firstFilter.Plate?.ToString();
             if (string.IsNullOrWhiteSpace(plateTplStr) || !ItemValidator.IsValidMongoId(plateTplStr))
-                continue;
+            {
+                if (!vanillaPresetSlots.TryGetValue(slotName, out plateTplStr) || !ItemValidator.IsValidMongoId(plateTplStr))
+                    continue;
+            }
 
             bool isLocked = firstFilter.Locked == true;
             if (!isLocked)
@@ -321,27 +327,29 @@ public sealed class CustomItemRegistrar : IOnLoad
                 continue;
             }
 
-            if (!hasAnyInsertOverride)
+            perSlotMap.TryGetValue(slotName, out var slotOv);
+            int? effClass = slotOv?.ArmorClass ?? cfg.InsertUniformArmorClass;
+            int? effDur = slotOv?.MaxDurability ?? cfg.InsertUniformMaxDurability;
+            string? effMat = !string.IsNullOrWhiteSpace(slotOv?.ArmorMaterial)
+                ? slotOv.ArmorMaterial
+                : (!string.IsNullOrWhiteSpace(cfg.InsertUniformMaterial) ? cfg.InsertUniformMaterial : null);
+
+            bool slotHasOverride = effClass.HasValue || effDur.HasValue || !string.IsNullOrWhiteSpace(effMat);
+            if (!hasAnyInsertOverride || !slotHasOverride)
             {
+                // Keep vanilla built-in insert untouched when this specific slot has no override
                 childList.Add((slotName, plateTplStr));
                 continue;
             }
 
             // Generate deterministic independent ID for this derived built-in insert
-            var derivedInsertHex = ItemValidator.ComputeSha256Hex($"{def.Id}_insert_{slotName}")[..24];
+            var derivedInsertHex = ItemValidator.ComputeDerivedInsertId(def.Id, slotName);
             var derivedInsertId = new MongoId(derivedInsertHex);
             var origInsertId = new MongoId(plateTplStr);
 
             if (!_templateTable.Items.ContainsKey(derivedInsertId) &&
                 _templateTable.Items.TryGetValue(origInsertId, out var origInsertTpl))
             {
-                perSlotMap.TryGetValue(slotName, out var slotOv);
-                int? effClass = slotOv?.ArmorClass ?? cfg.InsertUniformArmorClass;
-                int? effDur = slotOv?.MaxDurability ?? cfg.InsertUniformMaxDurability;
-                string? effMat = !string.IsNullOrWhiteSpace(slotOv?.ArmorMaterial)
-                    ? slotOv.ArmorMaterial
-                    : (!string.IsNullOrWhiteSpace(cfg.InsertUniformMaterial) ? cfg.InsertUniformMaterial : null);
-
                 var insertOverrides = new TemplateItemProperties();
                 if (effClass.HasValue) insertOverrides.ArmorClass = effClass.Value;
                 if (effDur.HasValue && effDur.Value > 0)
@@ -364,13 +372,12 @@ public sealed class CustomItemRegistrar : IOnLoad
                     OverrideProperties = insertOverrides,
                     AddToHandbook = false,
                     AddToFleaPriceDb = false,
-                    Locales = BuildLocaleMap(def)
+                    Locales = BuildInsertLocaleMap(plateTplStr, slotName, def)
                 };
 
                 var insResult = _customItemService.CreateItemFromClone(insertDetails, Assembly.GetExecutingAssembly());
                 if (insResult != null && insResult.Success)
                 {
-                    // Redirect ONLY this custom armor/helmet's slot to the newly cloned insert
                     firstFilter.Filter = new HashSet<MongoId> { derivedInsertId };
                     firstFilter.Plate = derivedInsertId;
                     childList.Add((slotName, derivedInsertHex));
@@ -393,6 +400,55 @@ public sealed class CustomItemRegistrar : IOnLoad
             ClonedArmorChildren[def.Id] = childList;
             RegisterDefaultArmorPreset(def, childList);
         }
+    }
+
+    private Dictionary<string, string> FindDefaultPresetChildren(string cloneTplId)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var presets = _globalTable.ItemPresets;
+        if (presets == null) return map;
+
+        var preset = presets.Values.FirstOrDefault(p =>
+            p?.Items != null &&
+            string.Equals(p.Encyclopedia, cloneTplId, StringComparison.OrdinalIgnoreCase));
+        if (preset?.Items == null) return map;
+
+        foreach (var it in preset.Items)
+        {
+            if (it == null || string.IsNullOrWhiteSpace(it.SlotId) || string.IsNullOrWhiteSpace(it.ParentId)) continue;
+            if (string.Equals(it.ParentId, preset.Parent.ToString(), StringComparison.OrdinalIgnoreCase))
+                map[it.SlotId] = it.Template.ToString();
+        }
+        return map;
+    }
+
+    private Dictionary<string, LocaleDetails> BuildInsertLocaleMap(string origInsertTplId, string slotName, CustomItemDefinition parentDef)
+    {
+        var parentLocales = BuildLocaleMap(parentDef);
+        var result = new Dictionary<string, LocaleDetails>();
+        foreach (var (lang, lazy) in _localeTable.Global)
+        {
+            Dictionary<string, string>? dict = null;
+            try { dict = lazy.Value; } catch { }
+
+            string? origName = null, origShort = null, origDesc = null;
+            if (dict != null)
+            {
+                dict.TryGetValue($"{origInsertTplId} Name", out origName);
+                dict.TryGetValue($"{origInsertTplId} ShortName", out origShort);
+                dict.TryGetValue($"{origInsertTplId} Description", out origDesc);
+            }
+
+            parentLocales.TryGetValue(lang, out var pLoc);
+            var fallbackName = $"{pLoc?.Name ?? parentDef.InternalName} ({slotName})";
+            result[lang] = new LocaleDetails
+            {
+                Name = !string.IsNullOrWhiteSpace(origName) ? origName : fallbackName,
+                ShortName = !string.IsNullOrWhiteSpace(origShort) ? origShort : slotName,
+                Description = !string.IsNullOrWhiteSpace(origDesc) ? origDesc : (pLoc?.Description ?? string.Empty)
+            };
+        }
+        return result;
     }
 
     /// <summary>

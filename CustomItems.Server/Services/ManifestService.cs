@@ -9,23 +9,47 @@ namespace CustomItems.Server.Services;
 public sealed class ManifestService
 {
     private readonly ItemRepository _repo;
+    private readonly CustomItemRegistrar _registrar;
 
-    public ManifestService(ItemRepository repo)
+    public ManifestService(ItemRepository repo, CustomItemRegistrar registrar)
     {
         _repo = repo;
+        _registrar = registrar;
     }
 
-    public ClientManifest BuildManifest()
+    /// <summary>
+    /// Builds the client manifest.
+    /// By default (<paramref name="useActiveSnapshot"/> = true), uses the authoritative in-memory snapshot
+    /// registered at server startup so mid-run disk edits never cause host/client split-brain before restart.
+    /// </summary>
+    public ClientManifest BuildManifest(bool useActiveSnapshot = true)
     {
-        var items = _repo.LoadAllItems().Where(i => i.Enabled).OrderBy(i => i.Id).ToList();
-        var assetPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var sourceItems = useActiveSnapshot
+            ? _registrar.RegisteredDefinitions.OrderBy(i => i.Id, StringComparer.OrdinalIgnoreCase).ToList()
+            : _repo.LoadAllItems().Where(i => i.Enabled).OrderBy(i => i.Id, StringComparer.OrdinalIgnoreCase).ToList();
 
+        return BuildManifestFromDefinitions(sourceItems);
+    }
+
+    public bool HasPendingDiskChanges()
+    {
+        var active = BuildManifest(useActiveSnapshot: true);
+        var disk = BuildManifest(useActiveSnapshot: false);
+        return !string.Equals(active.ManifestHash, disk.ManifestHash, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private ClientManifest BuildManifestFromDefinitions(List<CustomItemDefinition> items)
+    {
+        var assetPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var clientItems = new List<ClientItemEntry>();
+
         foreach (var item in items)
         {
             var animRef = string.IsNullOrWhiteSpace(item.Models.AnimationReferenceTpl)
                 ? item.CloneFromTpl
                 : item.Models.AnimationReferenceTpl;
+
+            _registrar.ClonedArmorChildren.TryGetValue(item.Id, out var armorChildren);
 
             clientItems.Add(new ClientItemEntry
             {
@@ -37,6 +61,7 @@ public sealed class ManifestService
                 CloneFromTpl = item.CloneFromTpl,
                 AnimationReferenceTpl = animRef,
                 CustomIconPath = item.CustomIconPath,
+                GameplaySignature = ItemValidator.ComputeGameplaySignature(item, armorChildren),
                 Models = item.Models,
                 Audio = item.Audio
             });
@@ -49,13 +74,13 @@ public sealed class ManifestService
 
             if (string.Equals(item.Audio.Mode, "Custom", StringComparison.OrdinalIgnoreCase))
             {
-                foreach (var clip in item.Audio.Clips)
+                foreach (var clip in item.Audio.Clips ?? new List<AudioStageClip>())
                     AddAssetIfPresent(assetPaths, "audio", clip.AudioPath);
             }
         }
 
         var assetEntries = new List<AssetFileEntry>();
-        foreach (var rel in assetPaths.OrderBy(p => p))
+        foreach (var rel in assetPaths.OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
         {
             var full = _repo.ResolveSafeAssetPath(rel);
             if (full == null || !File.Exists(full)) continue;
@@ -70,13 +95,14 @@ public sealed class ManifestService
 
         var manifest = new ClientManifest
         {
+            SchemaVersion = SchemaConstants.CurrentSchemaVersion,
+            FrameworkVersion = SchemaConstants.FrameworkVersion,
             GeneratedAtUtc = DateTime.UtcNow,
             Items = clientItems,
             Assets = assetEntries
         };
 
-        // Compute deterministic hash over items + asset hashes (excluding GeneratedAtUtc)
-        var hashInput = JsonSerializer.Serialize(new { manifest.Items, manifest.Assets });
+        var hashInput = JsonSerializer.Serialize(new { manifest.SchemaVersion, manifest.Items, manifest.Assets });
         manifest.ManifestHash = ItemValidator.ComputeSha256Hex(hashInput);
         return manifest;
     }

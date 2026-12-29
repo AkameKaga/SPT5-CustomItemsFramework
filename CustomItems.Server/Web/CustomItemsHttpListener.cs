@@ -1,12 +1,14 @@
 using System.Net;
 using System.Text.Json;
 using CustomItems.Server.Services;
+using CustomItems.Shared.IO;
 using CustomItems.Shared.Models;
 using CustomItems.Shared.Validation;
 using Microsoft.AspNetCore.Http;
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Servers.Http;
 
@@ -22,24 +24,30 @@ public sealed class CustomItemsHttpListener : IHttpListener
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
+    private const long MaxJsonImportBytes = 10 * 1024 * 1024;    // 10 MB
+    private const long MaxAssetUploadBytes = 128 * 1024 * 1024;  // 128 MB
+
     private readonly ISptLogger<CustomItemsHttpListener> _logger;
     private readonly ItemRepository _repo;
     private readonly ManifestService _manifestService;
     private readonly VanillaCatalogService _catalog;
     private readonly CustomItemRegistrar _registrar;
+    private readonly TemplateTable _templateTable;
 
     public CustomItemsHttpListener(
         ISptLogger<CustomItemsHttpListener> logger,
         ItemRepository repo,
         ManifestService manifestService,
         VanillaCatalogService catalog,
-        CustomItemRegistrar registrar)
+        CustomItemRegistrar registrar,
+        TemplateTable templateTable)
     {
         _logger = logger;
         _repo = repo;
         _manifestService = manifestService;
         _catalog = catalog;
         _registrar = registrar;
+        _templateTable = templateTable;
     }
 
     public bool CanHandle(HttpContext context)
@@ -100,15 +108,16 @@ public sealed class CustomItemsHttpListener : IHttpListener
             if (path.Equals("/custom-items/api/status", StringComparison.OrdinalIgnoreCase) && method == "GET")
             {
                 var all = _repo.LoadAllItems();
-                var manifest = _manifestService.BuildManifest();
+                var manifest = _manifestService.BuildManifest(useActiveSnapshot: true);
                 await WriteJsonAsync(res, new
                 {
                     ok = true,
-                    frameworkVersion = "1.1.2",
+                    frameworkVersion = SchemaConstants.FrameworkVersion,
                     totalItems = all.Count,
                     enabledItems = all.Count(i => i.Enabled),
                     activeRegisteredIds = _registrar.ActiveRegisteredIds.ToList(),
                     manifestHash = manifest.ManifestHash,
+                    pendingDiskChanges = _manifestService.HasPendingDiskChanges(),
                     warnings = _registrar.StartupWarnings,
                     modRootPath = _repo.ModRootPath
                 }, cancellationToken);
@@ -165,7 +174,7 @@ public sealed class CustomItemsHttpListener : IHttpListener
                         return;
                     }
                     var isNew = req.Query["mode"].ToString().Equals("create", StringComparison.OrdinalIgnoreCase);
-                    var (success, issues, saved) = _repo.SaveItem(def, isNew);
+                    var (success, issues, saved) = _repo.SaveItem(def, isNew, BuildReservedTemplateIds());
                     res.StatusCode = success ? 200 : 400;
                     await WriteJsonAsync(res, new { ok = success, item = saved, issues }, cancellationToken);
                     return;
@@ -217,8 +226,15 @@ public sealed class CustomItemsHttpListener : IHttpListener
             if (path.Equals("/custom-items/api/import", StringComparison.OrdinalIgnoreCase) && method == "POST")
             {
                 if (!IsLocalRequest(context)) { res.StatusCode = 403; await WriteJsonAsync(res, new { ok = false, error = "管理写操作仅允许本机访问" }, cancellationToken); return; }
-                using var reader = new StreamReader(req.Body);
-                var raw = await reader.ReadToEndAsync(cancellationToken);
+                var rawBytes = await ReadBodyLimitedAsync(req.Body, MaxJsonImportBytes, cancellationToken);
+                if (rawBytes == null)
+                {
+                    res.StatusCode = StatusCodes.Status413PayloadTooLarge;
+                    await WriteJsonAsync(res, new { ok = false, error = "导入 JSON 超过 10MB 大小限制" }, cancellationToken);
+                    return;
+                }
+                var raw = System.Text.Encoding.UTF8.GetString(rawBytes);
+                var reserved = BuildReservedTemplateIds();
                 var imported = new List<CustomItemDefinition>();
                 var allIssues = new List<object>();
 
@@ -227,7 +243,7 @@ public sealed class CustomItemsHttpListener : IHttpListener
                     var list = JsonSerializer.Deserialize<List<CustomItemDefinition>>(raw, JsonOpts) ?? new();
                     foreach (var it in list)
                     {
-                        var (ok, issues, saved) = _repo.SaveItem(it, isNew: false);
+                        var (ok, issues, saved) = _repo.SaveItem(it, isNew: false, reserved);
                         if (ok && saved != null) imported.Add(saved);
                         else allIssues.Add(new { it.Id, issues });
                     }
@@ -237,7 +253,7 @@ public sealed class CustomItemsHttpListener : IHttpListener
                     var single = JsonSerializer.Deserialize<CustomItemDefinition>(raw, JsonOpts);
                     if (single != null)
                     {
-                        var (ok, issues, saved) = _repo.SaveItem(single, isNew: false);
+                        var (ok, issues, saved) = _repo.SaveItem(single, isNew: false, reserved);
                         if (ok && saved != null) imported.Add(saved);
                         else allIssues.Add(new { single.Id, issues });
                     }
@@ -264,18 +280,35 @@ public sealed class CustomItemsHttpListener : IHttpListener
             if (path.Equals("/custom-items/api/assets/upload", StringComparison.OrdinalIgnoreCase) && method == "POST")
             {
                 if (!IsLocalRequest(context)) { res.StatusCode = 403; await WriteJsonAsync(res, new { ok = false, error = "管理写操作仅允许本机访问" }, cancellationToken); return; }
-                var folder = req.Query["folder"].ToString();
-                var fileName = req.Query["filename"].ToString();
+                var folder = req.Query["folder"].ToString().Trim();
+                var fileName = req.Query["filename"].ToString().Trim();
                 if (string.IsNullOrWhiteSpace(folder) || string.IsNullOrWhiteSpace(fileName))
                 {
                     res.StatusCode = 400;
                     await WriteJsonAsync(res, new { ok = false, error = "缺少 folder 或 filename 参数" }, cancellationToken);
                     return;
                 }
-                using var ms = new MemoryStream();
-                await req.Body.CopyToAsync(ms, cancellationToken);
-                var savedName = _repo.SaveUploadedAsset(folder, fileName, ms.ToArray());
-                await WriteJsonAsync(res, new { ok = true, folder, fileName = savedName, size = ms.Length }, cancellationToken);
+                if (!AtomicFileHelper.IsAllowedAssetFolder(folder))
+                {
+                    res.StatusCode = 400;
+                    await WriteJsonAsync(res, new { ok = false, error = $"不允许的目标资源目录: {folder}" }, cancellationToken);
+                    return;
+                }
+                if (!AtomicFileHelper.IsAllowedAssetFile(folder, fileName))
+                {
+                    res.StatusCode = 400;
+                    await WriteJsonAsync(res, new { ok = false, error = $"不允许的资源文件扩展名 ({folder}): {Path.GetExtension(fileName)}" }, cancellationToken);
+                    return;
+                }
+                var data = await ReadBodyLimitedAsync(req.Body, MaxAssetUploadBytes, cancellationToken);
+                if (data == null)
+                {
+                    res.StatusCode = StatusCodes.Status413PayloadTooLarge;
+                    await WriteJsonAsync(res, new { ok = false, error = "上传文件超过 128MB 大小限制" }, cancellationToken);
+                    return;
+                }
+                var savedName = _repo.SaveUploadedAsset(folder, fileName, data);
+                await WriteJsonAsync(res, new { ok = true, folder, fileName = savedName, size = data.Length }, cancellationToken);
                 return;
             }
 
@@ -310,10 +343,38 @@ public sealed class CustomItemsHttpListener : IHttpListener
         }
     }
 
+    private HashSet<string> BuildReservedTemplateIds()
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var id in _templateTable.Items.Keys)
+        {
+            var str = id.ToString();
+            if (!_registrar.ActiveRegisteredIds.Contains(str))
+                set.Add(str);
+        }
+        return set;
+    }
+
+    private static async Task<byte[]?> ReadBodyLimitedAsync(Stream body, long maxBytes, CancellationToken ct)
+    {
+        using var ms = new MemoryStream();
+        var buffer = new byte[64 * 1024];
+        long total = 0;
+        while (true)
+        {
+            int read = await body.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
+            if (read == 0) break;
+            total += read;
+            if (total > maxBytes) return null;
+            ms.Write(buffer, 0, read);
+        }
+        return ms.ToArray();
+    }
+
     private static bool IsLocalRequest(HttpContext ctx)
     {
         var ip = ctx.Connection.RemoteIpAddress;
-        if (ip == null) return true;
+        if (ip == null) return false;
         if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
         return IPAddress.IsLoopback(ip);
     }

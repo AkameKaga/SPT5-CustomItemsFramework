@@ -510,7 +510,9 @@ async function reloadAll() {
     api('/status'), api('/categories'), api('/items'), api('/assets'), api('/vanilla/meta')
   ]);
   if (st.data.ok) {
-    document.getElementById('statusBadge').textContent = `已注册 ${st.data.activeRegisteredIds.length} / 总计 ${st.data.totalItems}`;
+    const pendingTag = st.data.pendingDiskChanges ? ' · 有修改待重启生效' : '';
+    document.getElementById('statusBadge').textContent = `已注册 ${st.data.activeRegisteredIds.length} / 总计 ${st.data.totalItems}${pendingTag}`;
+    document.getElementById('statusBadge').className = st.data.pendingDiskChanges ? 'pill warn' : 'pill ok';
     document.getElementById('hashBadge').textContent = 'Hash: ' + (st.data.manifestHash || '-').slice(0, 10);
     state.activeIds = new Set((st.data.activeRegisteredIds || []).map(x => x.toLowerCase()));
   }
@@ -747,25 +749,34 @@ function renderDamageEffects() {
 
 function renderCustomBuffs() {
   const list = state.current.effects.customBuffs || [];
-  document.getElementById('customBuffsList').innerHTML = list.map((b, idx) => `
+  const baseTypes = ['HealthRate','EnergyRate','HydrationRate','MaxStamina','StaminaRate','WeightLimit','DamageModifier','SkillRate','RemoveAllBloodLosses','Antidote','BodyTemperature','StomachBloodloss','HandsTremor','QuantumTunnelling','Contusion','Pain'];
+  document.getElementById('customBuffsList').innerHTML = list.map((b, idx) => {
+    const types = baseTypes.includes(b.buffType) ? baseTypes : [...baseTypes, b.buffType];
+    return `
     <div class="sub-row">
       <div class="grid4">
         <div class="field"><label>BuffType</label>
           <select onchange="state.current.effects.customBuffs[${idx}].buffType=this.value">
-            ${['HealthRate','EnergyRate','HydrationRate','MaxStamina','StaminaRate','WeightLimit','DamageModifier','SkillRate','HandsTremor','QuantumTunnelling','Contusion','Pain'].map(t => `<option value="${t}" ${b.buffType===t?'selected':''}>${t}</option>`).join('')}
+            ${types.map(t => `<option value="${escapeHtml(t)}" ${b.buffType===t?'selected':''}>${escapeHtml(t)}</option>`).join('')}
           </select>
         </div>
-        <div class="field"><label>数值 (Value)</label><input type="number" step="0.1" value="${b.value}" onchange="state.current.effects.customBuffs[${idx}].value=parseFloat(this.value)||0" /></div>
-        <div class="field"><label>持续时间 (s)</label><input type="number" value="${b.duration}" onchange="state.current.effects.customBuffs[${idx}].duration=parseFloat(this.value)||0" /></div>
-        <div class="field"><label>延迟 (s) / 操作</label>
+        <div class="field"><label>技能名 (仅 SkillRate)</label><input value="${escapeHtml(b.skillName||'')}" placeholder="如 Strength / Immunity" onchange="state.current.effects.customBuffs[${idx}].skillName=this.value.trim()" /></div>
+        <div class="field"><label>数值 (Value) / 绝对值</label>
           <div class="inline">
+            <input type="number" step="0.1" value="${b.value}" onchange="state.current.effects.customBuffs[${idx}].value=parseFloat(this.value)||0" />
+            <label class="inline" style="white-space:nowrap;color:var(--text)"><input type="checkbox" ${b.absoluteValue!==false?'checked':''} onchange="state.current.effects.customBuffs[${idx}].absoluteValue=this.checked" />绝对</label>
+          </div>
+        </div>
+        <div class="field"><label>持续(s) / 延迟(s) / 操作</label>
+          <div class="inline">
+            <input type="number" value="${b.duration}" onchange="state.current.effects.customBuffs[${idx}].duration=parseFloat(this.value)||0" />
             <input type="number" value="${b.delay}" onchange="state.current.effects.customBuffs[${idx}].delay=parseFloat(this.value)||0" />
             <button class="sm danger" onclick="state.current.effects.customBuffs.splice(${idx},1);renderCustomBuffs()">删</button>
           </div>
         </div>
       </div>
-    </div>
-  `).join('') || '<div class="hint">暂无自定义 Buff，可直接上方选择原版 Buff 组或点击“+ 添加自定义 Buff”。</div>';
+    </div>`;
+  }).join('') || '<div class="hint">暂无自定义 Buff，可直接上方选择原版 Buff 组或点击“+ 添加自定义 Buff”。</div>';
 }
 
 function addCustomBuffRow() {

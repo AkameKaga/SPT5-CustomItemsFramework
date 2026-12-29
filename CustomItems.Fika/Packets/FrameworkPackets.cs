@@ -4,7 +4,7 @@ namespace CustomItems.Fika.Packets;
 
 /// <summary>
 /// Sent by Fika clients on raid join to verify that host &amp; clients share identical
-/// Custom Items Framework manifest hashes (IDs, models, icons, audio).
+/// Custom Items Framework manifest hashes (IDs, gameplay signatures, models, icons, audio).
 /// </summary>
 public struct ManifestHashPacket : INetSerializable
 {
@@ -51,6 +51,7 @@ public struct ManifestMismatchNoticePacket : INetSerializable
 /// <summary>
 /// Synchronizes custom item multi-stage audio playback &amp; cancellation across Fika players.
 /// Action: 0 = PlayStage, 1 = StopSession.
+/// UseSeq distinguishes consecutive uses by the same player so back-to-back sessions never cancel each other's End audio.
 /// </summary>
 public struct CustomItemAudioPacket : INetSerializable
 {
@@ -58,6 +59,7 @@ public struct CustomItemAudioPacket : INetSerializable
     public byte Action;
     public string ItemTpl;
     public string Stage;
+    public ushort UseSeq;
 
     public readonly void Serialize(NetDataWriter writer)
     {
@@ -65,6 +67,7 @@ public struct CustomItemAudioPacket : INetSerializable
         writer.Put(Action);
         writer.Put(ItemTpl ?? string.Empty);
         writer.Put(Stage ?? string.Empty);
+        writer.Put(UseSeq);
     }
 
     public void Deserialize(NetDataReader reader)
@@ -73,5 +76,6 @@ public struct CustomItemAudioPacket : INetSerializable
         Action = reader.GetByte();
         ItemTpl = reader.GetString();
         Stage = reader.GetString();
+        UseSeq = reader.AvailableBytes >= 2 ? reader.GetUShort() : (ushort)0;
     }
 }

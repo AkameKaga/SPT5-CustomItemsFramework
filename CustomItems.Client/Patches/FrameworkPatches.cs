@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using AnimationEventSystem;
+using CustomItems.Client.Services;
 using EFT;
 using EFT.AssetsManager;
 using EFT.Interactive;
@@ -5,18 +8,19 @@ using EFT.InventoryLogic;
 using EFT.UI.DragAndDrop;
 using EFT.UI.WeaponModding;
 using HarmonyLib;
-using CustomItems.Client.Services;
 using UnityEngine;
 
 namespace CustomItems.Client.Patches;
 
 /// <summary>
-/// Safe IL2CPP Harmony patches (avoids ICF-merged empty stubs like OnPlayerDead / IEventsConsumerOnThirdAction):
+/// Safe IL2CPP Harmony patches (avoids ICF-merged [SharedBodyAttribute] stubs):
 /// 1. Custom item icons (ItemViewFactory.LoadItemIcon)
-/// 2. First-person / third-person model swap + multi-stage audio (MedsInHandsOperation.Start / OnOutUse / MedsController.Destroy)
-/// 3. Dropped / loot model swap (LootItem.Init)
-/// 4. Stash 3D preview model swap (WeaponPreview.PositionGameObject)
-/// 5. Safe pool restoration (AssetPoolObject.ReturnToPool)
+/// 2. First-person / third-person model swap + multi-stage audio using native Il2Cpp Pointer session keys
+///    (works identically on both SPT 5.0.0 and SPT 5.0.1!)
+/// 3. Action stage audio triggered via non-ICF AnimationEventsEmitter.SendEvent
+/// 4. Dropped / loot model swap (LootItem.Init)
+/// 5. Stash 3D preview model swap (WeaponPreview.PositionGameObject)
+/// 6. Safe pool restoration for both meshes and muted AudioSources (AssetPoolObject.ReturnToPool)
 /// </summary>
 public static class FrameworkPatches
 {
@@ -24,6 +28,7 @@ public static class FrameworkPatches
     {
         harmony.PatchAll(typeof(IconPatch));
         harmony.PatchAll(typeof(MedsLifecyclePatch));
+        harmony.PatchAll(typeof(ActionEventPatch));
         harmony.PatchAll(typeof(LootAndPoolPatch));
         harmony.PatchAll(typeof(StashPreviewPatch));
     }
@@ -36,7 +41,16 @@ public static class FrameworkPatches
         {
             if (item == null || __result == null) return;
             var tplId = item.StringTemplateId;
-            var customSprite = CustomItemsClientPlugin.Icons?.GetCustomSprite(tplId);
+            int w = 1, h = 1;
+            try
+            {
+                var cell = item.CalculateCellSize();
+                w = Math.Max(1, cell.X);
+                h = Math.Max(1, cell.Y);
+            }
+            catch { }
+
+            var customSprite = CustomItemsClientPlugin.Icons?.GetCustomSprite(tplId, w, h);
             if (customSprite == null) return;
 
             __result.Sprite = customSprite;
@@ -45,10 +59,23 @@ public static class FrameworkPatches
     }
 
     [HarmonyPatch]
-    internal static class MedsLifecyclePatch
+    public static class MedsLifecyclePatch
     {
-        private static readonly HashSet<int> StartedSessions = new();
-        private static readonly HashSet<int> CompletedSessions = new();
+        internal sealed class ActiveSessionInfo
+        {
+            public long SessionId;
+            public string TplId = string.Empty;
+            public Player? Player;
+            public bool IsLocal;
+            public long EmitterPtr;
+            public bool ActionTriggered;
+        }
+
+        private static readonly ConcurrentDictionary<long, ActiveSessionInfo> ActiveSessions = new();
+        private static readonly ConcurrentDictionary<long, ActiveSessionInfo> SessionsByEmitter = new();
+        private static readonly ConcurrentDictionary<long, byte> CompletedSessions = new();
+
+        public static long GetNativeSessionId(Player.MedsController ctrl) => ctrl.Pointer.ToInt64();
 
         [HarmonyPostfix]
         [HarmonyPatch(typeof(Player.MedsController), nameof(Player.MedsController.Spawn))]
@@ -62,13 +89,13 @@ public static class FrameworkPatches
                 HandleStart(__instance._controller);
         }
 
-        private static void HandleStart(Player.MedsController? ctrl)
+        public static void HandleStart(Player.MedsController? ctrl)
         {
             try
             {
                 if (ctrl == null) return;
-                int sessionId = ctrl.GetHashCode();
-                if (!StartedSessions.Add(sessionId)) return;
+                long sessionId = GetNativeSessionId(ctrl);
+                if (sessionId == 0) return;
 
                 var item = ctrl.GetItem();
                 if (item == null) return;
@@ -78,6 +105,23 @@ public static class FrameworkPatches
 
                 var player = ctrl._player;
                 bool isLocal = player != null && player.IsYourPlayer;
+                long emitterPtr = ctrl.AnimationEventsEmitter != null ? ctrl.AnimationEventsEmitter.Pointer.ToInt64() : 0;
+
+                var info = new ActiveSessionInfo
+                {
+                    SessionId = sessionId,
+                    TplId = tplId,
+                    Player = player,
+                    IsLocal = isLocal,
+                    EmitterPtr = emitterPtr
+                };
+
+                if (!ActiveSessions.TryAdd(sessionId, info))
+                    return;
+
+                if (emitterPtr != 0)
+                    SessionsByEmitter[emitterPtr] = info;
+
                 var ctrlGo = ctrl.ControllerGameObject;
 
                 // 1. Model swap (preserves 100% vanilla hand animations)
@@ -86,24 +130,39 @@ public static class FrameworkPatches
                     tplId,
                     isLocal ? ModelSlotContext.FirstPerson : ModelSlotContext.ThirdPerson);
 
-                // 2. Mute vanilla AudioSources on controller if requested
+                // 2. Mute vanilla AudioSources on controller (tracked inside ModelSwapManager for pool-safe unmuting)
                 if (CustomItemsClientPlugin.Audio != null && CustomItemsClientPlugin.Audio.ShouldMuteVanilla(tplId) && ctrlGo != null)
                 {
-                    foreach (var src in ctrlGo.GetComponentsInChildren<AudioSource>(true))
-                    {
-                        if (src != null) src.mute = true;
-                    }
+                    CustomItemsClientPlugin.Models?.MuteVanillaAudioSources(ctrlGo);
                 }
 
-                // 3. Trigger Start stage custom audio (plus Action stage if any configured with delay)
+                // 3. Trigger Start stage custom audio (Action stage is triggered on actual animation event!)
                 Vector3? pos = player != null ? player.Position : null;
-                CustomItemsClientPlugin.Audio?.TriggerStage(sessionId, tplId, "Start", pos, isLocal);
-                CustomItemsClientPlugin.Audio?.TriggerStage(sessionId, tplId, "Action", pos, isLocal);
+                Transform? follow = !isLocal && player != null ? player.Transform?.Original : null;
+                CustomItemsClientPlugin.Audio?.TriggerStage(sessionId, tplId, "Start", pos, isLocal, follow);
             }
             catch (Exception ex)
             {
                 CustomItemsClientPlugin.LoggerInstance?.LogError($"[CustomItems] MedsController 启动补丁异常: {ex.Message}");
             }
+        }
+
+        internal static void TryTriggerActionForEmitter(long emitterPtr, string? eventName)
+        {
+            if (emitterPtr == 0 || string.IsNullOrWhiteSpace(eventName)) return;
+            if (!eventName.Contains("ThirdAction", StringComparison.OrdinalIgnoreCase) &&
+                !eventName.Contains("UseItem", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            if (!SessionsByEmitter.TryGetValue(emitterPtr, out var info)) return;
+            if (info.ActionTriggered) return;
+            info.ActionTriggered = true;
+
+            Vector3? pos = info.Player != null ? info.Player.Position : null;
+            Transform? follow = !info.IsLocal && info.Player != null ? info.Player.Transform?.Original : null;
+            CustomItemsClientPlugin.Audio?.TriggerStage(info.SessionId, info.TplId, "Action", pos, info.IsLocal, follow);
         }
 
         [HarmonyPostfix]
@@ -119,9 +178,10 @@ public static class FrameworkPatches
                 var player = ctrl._player;
                 bool isLocal = player != null && player.IsYourPlayer;
                 Vector3? pos = player != null ? player.Position : null;
-                int sessionId = ctrl.GetHashCode();
-                CompletedSessions.Add(sessionId);
-                CustomItemsClientPlugin.Audio?.TriggerStage(sessionId, item.StringTemplateId, "End", pos, isLocal);
+                Transform? follow = !isLocal && player != null ? player.Transform?.Original : null;
+                long sessionId = GetNativeSessionId(ctrl);
+                CompletedSessions[sessionId] = 1;
+                CustomItemsClientPlugin.Audio?.TriggerStage(sessionId, item.StringTemplateId, "End", pos, isLocal, follow);
             }
             catch { }
         }
@@ -134,30 +194,40 @@ public static class FrameworkPatches
         [HarmonyPatch(typeof(Player.MedsController), nameof(Player.MedsController.Destroy))]
         public static void OnDestroyPrefix(Player.MedsController __instance) => CleanupController(__instance);
 
-        private static void CleanupController(Player.MedsController? ctrl)
+        public static void CleanupController(Player.MedsController? ctrl)
         {
             if (ctrl == null) return;
             try
             {
-                int sessionId = ctrl.GetHashCode();
-                bool completedNormally = CompletedSessions.Remove(sessionId);
-                if (!StartedSessions.Remove(sessionId)) return;
+                long sessionId = GetNativeSessionId(ctrl);
+                bool completedNormally = CompletedSessions.TryRemove(sessionId, out _);
+                if (!ActiveSessions.TryRemove(sessionId, out var info)) return;
 
-                var item = ctrl.GetItem();
-                var player = ctrl._player;
-                bool isLocal = player != null && player.IsYourPlayer;
+                if (info.EmitterPtr != 0)
+                    SessionsByEmitter.TryRemove(info.EmitterPtr, out _);
 
-                CustomItemsClientPlugin.Audio?.StopSession(sessionId, item?.StringTemplateId, isLocal, preserveEndStage: completedNormally);
+                CustomItemsClientPlugin.Audio?.StopSession(sessionId, info.TplId, info.IsLocal, preserveEndStage: completedNormally);
 
                 var ctrlGo = ctrl.ControllerGameObject;
                 if (ctrlGo != null)
                 {
                     CustomItemsClientPlugin.Models?.RestoreIfSwapped(ctrlGo);
-                    foreach (var src in ctrlGo.GetComponentsInChildren<AudioSource>(true))
-                    {
-                        if (src != null) src.mute = false;
-                    }
                 }
+            }
+            catch { }
+        }
+    }
+
+    [HarmonyPatch(typeof(AnimationEventsEmitter), nameof(AnimationEventsEmitter.SendEvent))]
+    internal static class ActionEventPatch
+    {
+        [HarmonyPostfix]
+        public static void Postfix(AnimationEventsEmitter __instance, string functionName)
+        {
+            try
+            {
+                if (__instance == null) return;
+                MedsLifecyclePatch.TryTriggerActionForEmitter(__instance.Pointer.ToInt64(), functionName);
             }
             catch { }
         }

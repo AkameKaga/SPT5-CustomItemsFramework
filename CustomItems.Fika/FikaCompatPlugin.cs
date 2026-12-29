@@ -2,8 +2,9 @@ using System.Reflection;
 using BepInEx;
 using BepInEx.Unity.IL2CPP;
 using CustomItems.Client;
-using CustomItems.Client.Services;
+using CustomItems.Client.Patches;
 using CustomItems.Fika.Packets;
+using CustomItems.Shared.Models;
 using EFT;
 using Fika.Core.Main.Components;
 using Fika.Core.Main.Utils;
@@ -16,24 +17,27 @@ using UnityEngine;
 
 namespace CustomItems.Fika;
 
-[BepInPlugin("com.akamekaga.customitems.fika", "Custom Items Framework Fika Compat", "1.1.2")]
+[BepInPlugin("com.akamekaga.customitems.fika", "Custom Items Framework Fika Compat", SchemaConstants.FrameworkVersion)]
 [BepInDependency("com.fika.core", BepInDependency.DependencyFlags.HardDependency)]
 [BepInDependency(CustomItemsClientPlugin.PluginGuid, BepInDependency.DependencyFlags.HardDependency)]
 public sealed class FikaCompatPlugin : BasePlugin
 {
+    private const string ObservedMedsControllerFullName = "Fika.Core.Main.ObservedClasses.HandsControllers.ObservedMedsController";
+
     private Harmony? _harmony;
+    private IFikaNetworkManager? _netManager;
 
     public override void Load()
     {
-        Log.LogInfo("[CustomItems.Fika] 正在加载 Project Fika 3.0 联机兼容模块...");
+        Log.LogInfo($"[CustomItems.Fika] 正在加载 Project Fika 3.0 联机兼容模块 v{SchemaConstants.FrameworkVersion}...");
 
         FikaEventDispatcher.SubscribeEvent<FikaNetworkManagerCreatedEvent>(OnNetManagerCreated);
         FikaEventDispatcher.SubscribeEvent<FikaRaidStartedEvent>(OnRaidStarted);
 
         if (CustomItemsClientPlugin.Audio != null)
         {
-            CustomItemsClientPlugin.Audio.LocalStageTriggered += OnLocalAudioStageTriggered;
-            CustomItemsClientPlugin.Audio.LocalSessionStopped += OnLocalAudioSessionStopped;
+            CustomItemsClientPlugin.Audio.LocalStageTriggeredWithSeq += OnLocalAudioStageTriggered;
+            CustomItemsClientPlugin.Audio.LocalSessionStoppedWithSeq += OnLocalAudioSessionStopped;
         }
 
         TryPatchObservedMedsController();
@@ -44,17 +48,32 @@ public sealed class FikaCompatPlugin : BasePlugin
         try
         {
             var fikaAsm = typeof(FikaBackendUtils).Assembly;
-            var obsType = fikaAsm.GetTypes().FirstOrDefault(t => t.Name == "ObservedMedsController");
-            if (obsType == null) return;
-
-            var targetMethod = AccessTools.Method(obsType, "ObservedStart")
-                               ?? AccessTools.Method(obsType, "Spawn");
-            if (targetMethod == null) return;
+            // Exact lookup avoids ReflectionTypeLoadException from scanning unrelated optional types
+            var obsType = fikaAsm.GetType(ObservedMedsControllerFullName, throwOnError: false);
+            if (obsType == null)
+            {
+                Log.LogWarning($"[CustomItems.Fika] 未找到 {ObservedMedsControllerFullName}，跳过远程队友手持模型补丁。");
+                return;
+            }
 
             _harmony = new Harmony("com.akamekaga.customitems.fika.observed");
-            var postfix = typeof(FikaCompatPlugin).GetMethod(nameof(ObservedMedsStartPostfix), BindingFlags.Static | BindingFlags.NonPublic);
-            _harmony.Patch(targetMethod, postfix: new HarmonyMethod(postfix));
-            Log.LogInfo($"[CustomItems.Fika] 已挂载远程队友手持模型补丁: {obsType.FullName}.{targetMethod.Name}");
+
+            var spawnMethod = AccessTools.Method(obsType, "Spawn");
+            if (spawnMethod != null)
+            {
+                var postfix = typeof(FikaCompatPlugin).GetMethod(nameof(ObservedMedsStartPostfix), BindingFlags.Static | BindingFlags.NonPublic);
+                _harmony.Patch(spawnMethod, postfix: new HarmonyMethod(postfix));
+                Log.LogInfo($"[CustomItems.Fika] 已挂载远程队友手持模型补丁: {obsType.FullName}.Spawn");
+            }
+
+            // Pair Destroy & DropController so swapped third-person meshes & muted sources are always restored cleanly
+            var cleanupPrefix = typeof(FikaCompatPlugin).GetMethod(nameof(ObservedMedsCleanupPrefix), BindingFlags.Static | BindingFlags.NonPublic);
+            foreach (var cleanupName in new[] { "Destroy", "DropController" })
+            {
+                var m = AccessTools.Method(obsType, cleanupName);
+                if (m != null)
+                    _harmony.Patch(m, prefix: new HarmonyMethod(cleanupPrefix));
+            }
         }
         catch (Exception ex)
         {
@@ -66,17 +85,22 @@ public sealed class FikaCompatPlugin : BasePlugin
     {
         try
         {
-            if (__instance is not Player.MedsController ctrl) return;
-            var item = ctrl.GetItem();
-            if (item == null) return;
-            var tplId = item.StringTemplateId;
-            if (CustomItemsClientPlugin.Sync == null || !CustomItemsClientPlugin.Sync.TryGetItem(tplId, out _))
-                return;
-
-            var ctrlGo = ctrl.ControllerGameObject;
-            if (ctrlGo != null)
+            if (__instance is Player.MedsController ctrl)
             {
-                CustomItemsClientPlugin.Models?.TryApplySwap(ctrlGo, tplId, ModelSlotContext.ThirdPerson);
+                // Delegates to MedsLifecyclePatch which deduplicates via native Pointer
+                FrameworkPatches.MedsLifecyclePatch.HandleStart(ctrl);
+            }
+        }
+        catch { }
+    }
+
+    private static void ObservedMedsCleanupPrefix(object __instance)
+    {
+        try
+        {
+            if (__instance is Player.MedsController ctrl)
+            {
+                FrameworkPatches.MedsLifecyclePatch.CleanupController(ctrl);
             }
         }
         catch { }
@@ -85,20 +109,21 @@ public sealed class FikaCompatPlugin : BasePlugin
     public override bool Unload()
     {
         _harmony?.UnpatchSelf();
+        _netManager = null;
         FikaEventDispatcher.UnsubscribeEvent<FikaNetworkManagerCreatedEvent>(OnNetManagerCreated);
         FikaEventDispatcher.UnsubscribeEvent<FikaRaidStartedEvent>(OnRaidStarted);
 
         if (CustomItemsClientPlugin.Audio != null)
         {
-            CustomItemsClientPlugin.Audio.LocalStageTriggered -= OnLocalAudioStageTriggered;
-            CustomItemsClientPlugin.Audio.LocalSessionStopped -= OnLocalAudioSessionStopped;
+            CustomItemsClientPlugin.Audio.LocalStageTriggeredWithSeq -= OnLocalAudioStageTriggered;
+            CustomItemsClientPlugin.Audio.LocalSessionStoppedWithSeq -= OnLocalAudioSessionStopped;
         }
         return base.Unload();
     }
 
     private void OnNetManagerCreated(FikaNetworkManagerCreatedEvent e)
     {
-        // Rule 4: ALWAYS register every custom packet on BOTH FikaServer and FikaClient
+        _netManager = e.Manager;
         if (FikaBackendUtils.IsServer)
         {
             e.Manager.RegisterPacket<ManifestHashPacket, NetPeer>(OnManifestHashReceivedServer);
@@ -115,10 +140,16 @@ public sealed class FikaCompatPlugin : BasePlugin
 
     private void OnRaidStarted(FikaRaidStartedEvent e)
     {
-        // Clients report their manifest hash to host for consistency verification
+        // Recover from startup sync failure / reconnect before reporting manifest hash to host
+        if (CustomItemsClientPlugin.Sync is { HasSyncedSuccessfully: false } sync)
+        {
+            Log.LogInfo("[CustomItems.Fika] 检测到此前资源同步未完全成功，进图前尝试重新同步服务端清单...");
+            sync.SyncFromServer();
+        }
+
         if (!FikaBackendUtils.IsClient) return;
 
-        var net = FikaGlobals.NetworkManager;
+        var net = _netManager;
         var manifest = CustomItemsClientPlugin.Sync?.CurrentManifest;
         if (net == null || manifest == null) return;
 
@@ -145,7 +176,7 @@ public sealed class FikaCompatPlugin : BasePlugin
                 HostHash = hostManifest.ManifestHash,
                 HostItemCount = hostManifest.Items.Count
             };
-            FikaGlobals.NetworkManager?.SendDataToPeer(ref notice, DeliveryMethod.ReliableOrdered, senderPeer);
+            _netManager?.SendDataToPeer(ref notice, DeliveryMethod.ReliableOrdered, senderPeer);
         }
         else
         {
@@ -158,12 +189,39 @@ public sealed class FikaCompatPlugin : BasePlugin
     private void OnManifestMismatchReceivedClient(ManifestMismatchNoticePacket packet)
     {
         if (FikaBackendUtils.IsHeadless) return;
-        Log.LogWarning($"[CustomItems.Fika] 主机提示：本地自定义物品清单与主机不一致（主机物品数={packet.HostItemCount}, Hash={packet.HostHash}）。请重启游戏以从服务器重新拉取最新资源。");
+
+        var msg = $"[CustomItems] 本地自定义物品清单与主机不一致（主机={packet.HostItemCount}项），正在后台尝试重新同步，建议本局结束后重启客户端。";
+        Log.LogWarning($"[CustomItems.Fika] {msg} HostHash={packet.HostHash}");
+        TryShowInGameWarning(msg);
+
+        // Background re-sync so local cache is up to date for subsequent uses / next raid
+        Task.Run(() =>
+        {
+            try { CustomItemsClientPlugin.Sync?.SyncFromServer(); } catch { }
+        });
     }
 
-    private void OnLocalAudioStageTriggered(string tplId, string stage)
+    private static void TryShowInGameWarning(string message)
     {
-        var net = FikaGlobals.NetworkManager;
+        try
+        {
+            var notifType = typeof(Player).Assembly.GetType("NotificationManagerClass");
+            var method = notifType?.GetMethod("DisplayWarningNotification", BindingFlags.Public | BindingFlags.Static);
+            if (method != null)
+            {
+                var ps = method.GetParameters();
+                if (ps.Length == 1)
+                    method.Invoke(null, new object[] { message });
+                else if (ps.Length == 2)
+                    method.Invoke(null, new object[] { message, ps[1].HasDefaultValue ? ps[1].DefaultValue! : 1 });
+            }
+        }
+        catch { }
+    }
+
+    private void OnLocalAudioStageTriggered(string tplId, string stage, ushort useSeq)
+    {
+        var net = _netManager;
         if (net == null || FikaBackendUtils.IsSinglePlayer) return;
 
         var packet = new CustomItemAudioPacket
@@ -171,15 +229,15 @@ public sealed class FikaCompatPlugin : BasePlugin
             PlayerNetId = net.NetId,
             Action = 0,
             ItemTpl = tplId,
-            Stage = stage
+            Stage = stage,
+            UseSeq = useSeq
         };
-        // Rule 5: broadcast: true auto-forwards to all other clients AND invokes server callback once.
         net.SendData(ref packet, DeliveryMethod.ReliableOrdered, broadcast: true);
     }
 
-    private void OnLocalAudioSessionStopped(string tplId)
+    private void OnLocalAudioSessionStopped(string tplId, ushort useSeq)
     {
-        var net = FikaGlobals.NetworkManager;
+        var net = _netManager;
         if (net == null || FikaBackendUtils.IsSinglePlayer) return;
 
         var packet = new CustomItemAudioPacket
@@ -187,15 +245,14 @@ public sealed class FikaCompatPlugin : BasePlugin
             PlayerNetId = net.NetId,
             Action = 1,
             ItemTpl = tplId,
-            Stage = string.Empty
+            Stage = string.Empty,
+            UseSeq = useSeq
         };
         net.SendData(ref packet, DeliveryMethod.ReliableOrdered, broadcast: true);
     }
 
     private void OnAudioPacketReceivedServer(CustomItemAudioPacket packet, NetPeer senderPeer)
     {
-        // Rule 5: NEVER re-broadcast here (client already sent with broadcast: true).
-        // Rule 8: Respect Headless hosts — do not play audio on Headless.
         if (FikaBackendUtils.IsHeadless) return;
         HandleRemoteAudioPacket(packet);
     }
@@ -208,10 +265,10 @@ public sealed class FikaCompatPlugin : BasePlugin
 
     private void HandleRemoteAudioPacket(CustomItemAudioPacket packet)
     {
-        var net = FikaGlobals.NetworkManager;
+        var net = _netManager;
         if (net != null && packet.PlayerNetId == net.NetId) return;
 
-        int remoteSessionId = unchecked((int)0x5F000000) ^ packet.PlayerNetId;
+        long remoteSessionId = 0x5F00_0000_0000L | ((long)(uint)packet.PlayerNetId << 16) | packet.UseSeq;
         if (packet.Action == 1)
         {
             CustomItemsClientPlugin.Audio?.StopSession(remoteSessionId, packet.ItemTpl, isLocalPlayer: false);
@@ -219,13 +276,15 @@ public sealed class FikaCompatPlugin : BasePlugin
         }
 
         Vector3? pos = null;
+        Transform? followTarget = null;
         if (CoopHandler.TryGetCoopHandler(out var coop) &&
             coop.Players.TryGetValue(packet.PlayerNetId, out var remotePlayer) &&
             remotePlayer != null)
         {
             pos = remotePlayer.Position;
+            followTarget = remotePlayer.Transform?.Original;
         }
 
-        CustomItemsClientPlugin.Audio?.TriggerStage(remoteSessionId, packet.ItemTpl, packet.Stage, pos, isLocalPlayer: false);
+        CustomItemsClientPlugin.Audio?.TriggerStage(remoteSessionId, packet.ItemTpl, packet.Stage, pos, isLocalPlayer: false, followTarget);
     }
 }

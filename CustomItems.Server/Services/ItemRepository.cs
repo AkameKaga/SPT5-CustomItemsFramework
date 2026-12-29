@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using CustomItems.Shared.IO;
 using CustomItems.Shared.Models;
 using CustomItems.Shared.Validation;
 using SPTarkov.Common.Models.Logging;
@@ -40,19 +41,15 @@ public sealed class ItemRepository
     {
         Directory.CreateDirectory(ConfigDir);
         Directory.CreateDirectory(ItemsDir);
-        Directory.CreateDirectory(Path.Combine(ItemsDir, "medical"));
-        Directory.CreateDirectory(Path.Combine(ItemsDir, "surgery"));
-        Directory.CreateDirectory(Path.Combine(ItemsDir, "injectors"));
-        Directory.CreateDirectory(Path.Combine(ItemsDir, "food"));
-        Directory.CreateDirectory(Path.Combine(ItemsDir, "drinks"));
-        Directory.CreateDirectory(Path.Combine(ItemsDir, "tactical"));
-        Directory.CreateDirectory(Path.Combine(ItemsDir, "other"));
+        foreach (var cat in new[] { "medical", "surgery", "injectors", "drugs", "food", "drinks", "weapon_mods", "ammo", "containers", "armor", "tactical", "other" })
+            Directory.CreateDirectory(Path.Combine(ItemsDir, cat));
 
         Directory.CreateDirectory(AssetsDir);
         Directory.CreateDirectory(Path.Combine(AssetsDir, "icons"));
         Directory.CreateDirectory(Path.Combine(AssetsDir, "audio"));
         Directory.CreateDirectory(Path.Combine(AssetsDir, "models"));
         Directory.CreateDirectory(Path.Combine(AssetsDir, "textures"));
+        Directory.CreateDirectory(Path.Combine(AssetsDir, "trader"));
         Directory.CreateDirectory(BackupsDir);
         Directory.CreateDirectory(LogsDir);
 
@@ -64,19 +61,8 @@ public sealed class ItemRepository
         var path = Path.Combine(ConfigDir, "categories.json");
         if (File.Exists(path)) return;
 
-        var defaults = new List<CategoryDefinition>
-        {
-            new() { Key = "medical", DisplayName = "医疗急救", DefaultCloneTpl = "60098ad7c2240c0fe85c570a", Description = "急救包、绷带、止血带、夹板等" },
-            new() { Key = "surgery", DisplayName = "手术用品", DefaultCloneTpl = "5d02778e86f774203e7dedbe", Description = "CMS、Surv12 等手术包" },
-            new() { Key = "injectors", DisplayName = "注射器 / 针剂", DefaultCloneTpl = "544fb3f34bdc2d03748b456a", Description = "吗啡、丙泊酚、各类战斗兴奋剂" },
-            new() { Key = "drugs", DisplayName = "药品 / 止痛药", DefaultCloneTpl = "544fb37f4bdc2dee738b4567", Description = "止痛药、润唇膏、抗生素等口服药物" },
-            new() { Key = "food", DisplayName = "食物", DefaultCloneTpl = "544fb62a4bdc2dfb738b4568", Description = "罐头、军粮、巧克力等固体食品" },
-            new() { Key = "drinks", DisplayName = "饮料", DefaultCloneTpl = "5448fee04bdc2dbc018b4567", Description = "矿泉水、功能饮料、果汁等饮品" },
-            new() { Key = "weapon_mods", DisplayName = "枪械配件", DefaultCloneTpl = "55d4887d4bdc2d962f8b4570", Description = "弹匣、握把、枪口、枪托、护木、瞄具等（自动兼容原版及第三方 Mod 枪械）" },
-            new() { Key = "ammo", DisplayName = "弹药 / 子弹", DefaultCloneTpl = "54527a984bdc2d4e668b4567", Description = "各类步枪/手枪/霰弹弹药（自动兼容原版及第三方 Mod 弹匣与枪膛）" }
-        };
-
-        File.WriteAllText(path, JsonSerializer.Serialize(defaults, JsonOpts));
+        var defaults = CategoryDefinition.CreateDefaults();
+        AtomicFileHelper.WriteAllTextAtomic(path, JsonSerializer.Serialize(defaults, JsonOpts));
     }
 
     public List<CategoryDefinition> LoadCategories()
@@ -85,12 +71,12 @@ public sealed class ItemRepository
         if (!File.Exists(path)) EnsureCategoriesFile();
         try
         {
-            return JsonSerializer.Deserialize<List<CategoryDefinition>>(File.ReadAllText(path), JsonOpts) ?? new();
+            return JsonSerializer.Deserialize<List<CategoryDefinition>>(File.ReadAllText(path), JsonOpts) ?? CategoryDefinition.CreateDefaults();
         }
         catch (Exception ex)
         {
             _logger.Error($"[CustomItems] 读取 categories.json 失败: {ex.Message}");
-            return new();
+            return CategoryDefinition.CreateDefaults();
         }
     }
 
@@ -99,7 +85,7 @@ public sealed class ItemRepository
         lock (_syncLock)
         {
             var path = Path.Combine(ConfigDir, "categories.json");
-            File.WriteAllText(path, JsonSerializer.Serialize(categories, JsonOpts));
+            AtomicFileHelper.WriteAllTextAtomic(path, JsonSerializer.Serialize(categories, JsonOpts));
             foreach (var c in categories)
             {
                 if (!string.IsNullOrWhiteSpace(c.Key))
@@ -119,8 +105,9 @@ public sealed class ItemRepository
             {
                 try
                 {
-                    var json = File.ReadAllText(file);
-                    var item = JsonSerializer.Deserialize<CustomItemDefinition>(json, JsonOpts);
+                    using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var sr = new StreamReader(fs);
+                    var item = JsonSerializer.Deserialize<CustomItemDefinition>(sr.ReadToEnd(), JsonOpts);
                     if (item != null && !string.IsNullOrWhiteSpace(item.Id))
                     {
                         item.Id = item.Id.Trim().ToLowerInvariant();
@@ -145,11 +132,12 @@ public sealed class ItemRepository
 
     public (bool Success, List<ValidationIssue> Issues, CustomItemDefinition? Saved) SaveItem(
         CustomItemDefinition item,
-        bool isNew)
+        bool isNew,
+        ISet<string>? reservedIds = null)
     {
         lock (_syncLock)
         {
-            item.Id = string.IsNullOrWhiteSpace(item.Id) ? ItemValidator.GenerateMongoId() : item.Id.Trim().ToLowerInvariant();
+            item.Id = string.IsNullOrWhiteSpace(item.Id) ? ItemValidator.GenerateUniqueMongoId(reservedIds) : item.Id.Trim().ToLowerInvariant();
             item.Category = string.IsNullOrWhiteSpace(item.Category) ? "other" : SanitizeSegment(item.Category);
             item.UpdatedAtUtc = DateTime.UtcNow;
 
@@ -157,32 +145,31 @@ public sealed class ItemRepository
             var otherIds = existing
                 .Where(x => isNew || !x.Id.Equals(item.Id, StringComparison.OrdinalIgnoreCase))
                 .Select(x => x.Id.ToLowerInvariant())
-                .ToHashSet();
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            var issues = ItemValidator.Validate(item, AssetExists, otherIds);
+            var issues = ItemValidator.Validate(item, AssetExists, otherIds, reservedIds);
             if (issues.Any(i => i.Severity == "Error"))
             {
                 return (false, issues, null);
             }
 
-            // Backup existing file if overwriting
+            var targetDir = Path.Combine(ItemsDir, item.Category);
+            Directory.CreateDirectory(targetDir);
+            var targetPath = Path.Combine(targetDir, $"{item.Id}.json");
+
             var existingFile = FindItemFile(item.Id);
             if (existingFile != null)
             {
                 CreateBackup(existingFile, item.Id);
-                // If category changed, remove old file
-                var newDir = Path.Combine(ItemsDir, item.Category);
-                var newPath = Path.Combine(newDir, $"{item.Id}.json");
-                if (!string.Equals(existingFile, newPath, StringComparison.OrdinalIgnoreCase))
-                {
-                    File.Delete(existingFile);
-                }
             }
 
-            var targetDir = Path.Combine(ItemsDir, item.Category);
-            Directory.CreateDirectory(targetDir);
-            var targetPath = Path.Combine(targetDir, $"{item.Id}.json");
-            File.WriteAllText(targetPath, JsonSerializer.Serialize(item, JsonOpts));
+            // Atomic write first, then delete old category file if moved so data is never lost on crash
+            AtomicFileHelper.WriteAllTextAtomic(targetPath, JsonSerializer.Serialize(item, JsonOpts));
+
+            if (existingFile != null && !string.Equals(existingFile, targetPath, StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Delete(existingFile); } catch { }
+            }
 
             _logger.Info($"[CustomItems] 已保存物品配置: {item.Id} ({item.InternalName}) -> {targetPath}");
             return (true, issues, item);
@@ -208,14 +195,8 @@ public sealed class ItemRepository
         return full != null && File.Exists(full);
     }
 
-    public string? ResolveSafeAssetPath(string relativeUnderAssets)
-    {
-        var cleaned = relativeUnderAssets.Replace('\\', '/').TrimStart('/');
-        if (cleaned.Contains("..")) return null;
-        var full = Path.GetFullPath(Path.Combine(AssetsDir, cleaned));
-        var root = Path.GetFullPath(AssetsDir);
-        return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? full : null;
-    }
+    public string? ResolveSafeAssetPath(string relativeUnderAssets) =>
+        AtomicFileHelper.ResolveSafeSubPath(AssetsDir, relativeUnderAssets);
 
     public List<string> ListAssets(string subFolder)
     {
@@ -234,7 +215,7 @@ public sealed class ItemRepository
         var dir = Path.Combine(AssetsDir, safeFolder);
         Directory.CreateDirectory(dir);
         var full = Path.Combine(dir, safeName);
-        File.WriteAllBytes(full, data);
+        AtomicFileHelper.WriteAllBytesAtomic(full, data);
         return safeName;
     }
 
@@ -244,9 +225,10 @@ public sealed class ItemRepository
         if (!ItemValidator.IsValidMongoId(norm)) return null;
         if (!Directory.Exists(ItemsDir)) return null;
         var root = Path.GetFullPath(ItemsDir);
+        var rootWithSep = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
         var match = Directory.EnumerateFiles(ItemsDir, $"{norm}.json", SearchOption.AllDirectories).FirstOrDefault();
         if (match == null) return null;
-        return Path.GetFullPath(match).StartsWith(root, StringComparison.OrdinalIgnoreCase) ? match : null;
+        return Path.GetFullPath(match).StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase) ? match : null;
     }
 
     private void CreateBackup(string filePath, string tag)

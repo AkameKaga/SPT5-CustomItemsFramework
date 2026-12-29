@@ -13,6 +13,7 @@ Release/
 *.user
 *.suo
 *.sln.docstates
+Directory.Build.props.user
 
 # Runtime / user data
 backups/

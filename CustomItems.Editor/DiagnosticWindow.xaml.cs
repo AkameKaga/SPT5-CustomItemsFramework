@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Windows;
+using CustomItems.Shared.Models;
 using Microsoft.Win32;
 
 namespace CustomItems.Editor;
@@ -63,7 +64,7 @@ public partial class DiagnosticWindow : Window
             env.AppendLine($"[{(ok ? "OK" : "ERR")}] {label}{(string.IsNullOrEmpty(detail) ? "" : " — " + detail)}");
         }
 
-        env.AppendLine($"=== Custom Items Framework v1.1.2 Diagnostics ({DateTime.Now:yyyy-MM-dd HH:mm:ss}) ===");
+        env.AppendLine($"=== Custom Items Framework v{SchemaConstants.FrameworkVersion} Diagnostics ({DateTime.Now:yyyy-MM-dd HH:mm:ss}) ===");
         env.AppendLine($"AppBaseDir : {AppContext.BaseDirectory}");
         env.AppendLine($"WorkingDir : {Environment.CurrentDirectory}");
         env.AppendLine($"SptRoot    : {sptRoot}");
