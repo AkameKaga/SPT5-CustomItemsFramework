@@ -14,7 +14,12 @@ public sealed record OfflineVanillaItem(
     string ParentId,
     string GroupKey, // medical | food | drinks | weapon_mods | ammo | containers | armor | other
     string PrefabPath,
-    string UsePrefabPath);
+    string UsePrefabPath,
+    double Weight = 0.4,
+    int Width = 1,
+    int Height = 1,
+    int StackMaxSize = 1,
+    int? ProjectileCount = null);
 
 public sealed record OfflineTrader(string Id, string Nickname);
 
@@ -259,7 +264,7 @@ public sealed class OfflineCatalog
         var parentOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var armorStats = new Dictionary<string, (int cls, int dur, string mat)>(StringComparer.OrdinalIgnoreCase);
         var rawLockedSlots = new Dictionary<string, List<(string slotName, string plateTpl)>>(StringComparer.OrdinalIgnoreCase);
-        var rawItems = new List<(string id, string parent, string name, string prefab, string usePrefab)>(4096);
+        var rawItems = new List<(string id, string parent, string name, string prefab, string usePrefab, double weight, int width, int height, int stackMax, int? projCount)>(4096);
 
         try
         {
@@ -277,7 +282,12 @@ public sealed class OfflineCatalog
                 var fallbackName = obj.TryGetProperty("_name", out var nEl) ? nEl.GetString() ?? id : id;
                 var prefabPath = GetNestedString(props, "Prefab", "path");
                 var usePrefabPath = GetNestedString(props, "UsePrefab", "path");
-                rawItems.Add((id, parent, fallbackName, prefabPath, usePrefabPath));
+                double weight = props.TryGetProperty("Weight", out var wEl) && wEl.ValueKind == JsonValueKind.Number ? wEl.GetDouble() : 0.4;
+                int width = props.TryGetProperty("Width", out var wdEl) && wdEl.ValueKind == JsonValueKind.Number ? Math.Max(1, wdEl.GetInt32()) : 1;
+                int height = props.TryGetProperty("Height", out var htEl) && htEl.ValueKind == JsonValueKind.Number ? Math.Max(1, htEl.GetInt32()) : 1;
+                int stackMax = props.TryGetProperty("StackMaxSize", out var stEl) && stEl.ValueKind == JsonValueKind.Number ? Math.Max(1, stEl.GetInt32()) : 1;
+                int? projCount = props.TryGetProperty("ProjectileCount", out var pcEl) && pcEl.ValueKind == JsonValueKind.Number ? pcEl.GetInt32() : null;
+                rawItems.Add((id, parent, fallbackName, prefabPath, usePrefabPath, weight, width, height, stackMax, projCount));
 
                 // Capture armorClass / MaxDurability / ArmorMaterial for resolving built-in insert defaults
                 int aCls = props.TryGetProperty("armorClass", out var acEl) && acEl.ValueKind == JsonValueKind.Number ? acEl.GetInt32() : 0;
@@ -355,7 +365,7 @@ public sealed class OfflineCatalog
         var list = new List<OfflineVanillaItem>(rawItems.Count);
         var dict = new Dictionary<string, OfflineVanillaItem>(rawItems.Count, StringComparer.OrdinalIgnoreCase);
 
-        foreach (var (id, parent, fallback, prefab, usePrefab) in rawItems)
+        foreach (var (id, parent, fallback, prefab, usePrefab, weight, width, height, stackMax, projCount) in rawItems)
         {
             var nameCh = Lookup(chMap, enMap, $"{id} Name") ?? fallback;
             var nameEn = Lookup(enMap, chMap, $"{id} Name") ?? fallback;
@@ -363,7 +373,7 @@ public sealed class OfflineCatalog
             var shortEn = Lookup(enMap, chMap, $"{id} ShortName") ?? nameEn;
             var group = Classify(parent);
 
-            var entry = new OfflineVanillaItem(id, nameCh, nameEn, shortCh, shortEn, parent, group, prefab, usePrefab);
+            var entry = new OfflineVanillaItem(id, nameCh, nameEn, shortCh, shortEn, parent, group, prefab, usePrefab, weight, width, height, stackMax, projCount);
             list.Add(entry);
             dict[id] = entry;
         }

@@ -365,5 +365,38 @@ RunTest("Universal SPT 5.0.x Binary Guard: built Server/Client/Fika DLLs match 5
     Assert(checkedCount == 3, $"Expected all 3 target DLLs to be built in {config}, found {checkedCount}");
 });
 
+// 8. Ammo StackMaxSize (1..1000) & Shotgun ProjectileCount (1..100) validation + GameplaySignature
+RunTest("ItemValidator: enforces ammo StackMaxSize <= 1000, validates ProjectileCount 1..100, and hashes ProjectileCount", () =>
+{
+    var ammoOk = MakeValidItem("696999000000000000000031");
+    ammoOk.Category = "ammo";
+    ammoOk.Properties.StackMaxSize = 1000;
+    ammoOk.Properties.ProjectileCount = 12;
+    Assert(!ItemValidator.Validate(ammoOk).Any(i => i.Severity == "Error"), "Ammo with StackMaxSize=1000 and ProjectileCount=12 must pass");
+
+    var sigBefore = ItemValidator.ComputeGameplaySignature(ammoOk);
+    ammoOk.Properties.ProjectileCount = 8;
+    var sigAfter = ItemValidator.ComputeGameplaySignature(ammoOk);
+    Assert(sigBefore != sigAfter, "GameplaySignature must change when ProjectileCount changes");
+
+    var ammoOverStack = MakeValidItem("696999000000000000000032");
+    ammoOverStack.Category = "ammo";
+    ammoOverStack.Properties.StackMaxSize = 1001;
+    Assert(ItemValidator.Validate(ammoOverStack).Any(i => i.Severity == "Error" && i.Field == "Properties.StackMaxSize"),
+        "Ammo with StackMaxSize > 1000 must fail validation");
+
+    var badProjZero = MakeValidItem("696999000000000000000033");
+    badProjZero.Category = "ammo";
+    badProjZero.Properties.ProjectileCount = 0;
+    Assert(ItemValidator.Validate(badProjZero).Any(i => i.Severity == "Error" && i.Field == "Properties.ProjectileCount"),
+        "ProjectileCount <= 0 must fail validation");
+
+    var badProjHuge = MakeValidItem("696999000000000000000034");
+    badProjHuge.Category = "ammo";
+    badProjHuge.Properties.ProjectileCount = 101;
+    Assert(ItemValidator.Validate(badProjHuge).Any(i => i.Severity == "Error" && i.Field == "Properties.ProjectileCount"),
+        "ProjectileCount > 100 must fail validation");
+});
+
 Console.WriteLine($"=== Tests Completed: {passed} passed, {failed} failed ===");
 return failed == 0 ? 0 : 1;

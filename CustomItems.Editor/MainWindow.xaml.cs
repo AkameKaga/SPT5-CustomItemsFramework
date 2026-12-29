@@ -681,7 +681,7 @@ public partial class MainWindow : Window
         TxtWeight.Text = p.Weight.ToString(CultureInfo.InvariantCulture);
         TxtWidth.Text = p.Width.ToString();
         TxtHeight.Text = p.Height.ToString();
-        TxtStack.Text = p.StackMaxSize.ToString();
+        SetSyncedStackText(p.StackMaxSize.ToString());
         TxtHandbookPrice.Text = p.HandbookPrice.ToString(CultureInfo.InvariantCulture);
         TxtFleaPrice.Text = p.FleaPrice.ToString(CultureInfo.InvariantCulture);
         TxtMaxDurability.Text = p.MaxDurability?.ToString(CultureInfo.InvariantCulture) ?? "";
@@ -705,6 +705,7 @@ public partial class MainWindow : Window
         TxtMagCap.Text = p.MagazineCapacity?.ToString() ?? "";
 
         // Ammo props
+        TxtProjectileCount.Text = p.ProjectileCount?.ToString() ?? "";
         TxtAmmoDamage.Text = p.AmmoDamage?.ToString() ?? "";
         TxtPenetration.Text = p.PenetrationPower?.ToString() ?? "";
         TxtArmorDamage.Text = p.ArmorDamage?.ToString() ?? "";
@@ -1452,6 +1453,7 @@ public partial class MainWindow : Window
         c.Properties.MagazineCapacity = ParseNullableInt(TxtMagCap.Text);
 
         // Ammo props
+        c.Properties.ProjectileCount = ParseNullableInt(TxtProjectileCount.Text);
         c.Properties.AmmoDamage = ParseNullableInt(TxtAmmoDamage.Text);
         c.Properties.PenetrationPower = ParseNullableInt(TxtPenetration.Text);
         c.Properties.ArmorDamage = ParseNullableInt(TxtArmorDamage.Text);
@@ -1712,21 +1714,58 @@ public partial class MainWindow : Window
         TxtId.Text = ItemValidator.GenerateUniqueMongoId(avoid);
     }
 
+    private bool _syncingStackText;
+
+    private void SetSyncedStackText(string value)
+    {
+        _syncingStackText = true;
+        TxtStack.Text = value;
+        TxtAmmoStack.Text = value;
+        _syncingStackText = false;
+    }
+
+    private void TxtStack_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_syncingStackText || !IsLoaded || TxtAmmoStack == null) return;
+        _syncingStackText = true;
+        TxtAmmoStack.Text = TxtStack.Text;
+        _syncingStackText = false;
+    }
+
+    private void TxtAmmoStack_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_syncingStackText || !IsLoaded || TxtStack == null) return;
+        _syncingStackText = true;
+        TxtStack.Text = TxtAmmoStack.Text;
+        _syncingStackText = false;
+    }
+
     private void PickCloneTpl_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new VanillaPickerWindow(_catalog, _iconCache, usableOnly: false, _isEnglish, _isEnglish ? "Select Vanilla Item to Clone" : "选择克隆源原版物品（带图标预览）") { Owner = this };
         if (dlg.ShowDialog() == true && dlg.SelectedItem != null)
         {
-            _selectedCloneTpl = dlg.SelectedItem.Id;
+            var sel = dlg.SelectedItem;
+            _selectedCloneTpl = sel.Id;
             if (_current != null)
             {
                 // Clear stale ParentId & HandbookParentId when switching clone source so the item inherits the new template's hierarchy
                 _current.ParentId = string.Empty;
                 _current.HandbookParentId = string.Empty;
             }
-            var grp = dlg.SelectedItem.GroupKey;
+            var grp = sel.GroupKey;
             int idx = _categories.FindIndex(c => c.Key.Equals(grp, StringComparison.OrdinalIgnoreCase));
             if (idx >= 0) CmbCategory.SelectedIndex = idx;
+
+            // Sync physical dimensions, weight, and vanilla stack size from the newly chosen clone source
+            TxtWeight.Text = sel.Weight.ToString(CultureInfo.InvariantCulture);
+            TxtWidth.Text = sel.Width.ToString();
+            TxtHeight.Text = sel.Height.ToString();
+            int defaultStack = string.Equals(grp, "ammo", StringComparison.OrdinalIgnoreCase)
+                ? Math.Clamp(sel.StackMaxSize, 1, SchemaConstants.MaxAmmoStackSize)
+                : Math.Max(1, sel.StackMaxSize);
+            SetSyncedStackText(defaultStack.ToString());
+
             RefreshCloneAndAnimCards();
             UpdateDynamicPropertyCards();
         }

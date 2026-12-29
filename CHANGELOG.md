@@ -2,6 +2,11 @@
 
 ## [1.1.4] - Unreleased (Branch: `fix/comprehensive-audit`)
 
+### New Features (v1.1.4)
+- **Ammo Stack Size (Up to 1000) & Shotgun Projectile / Pellet Count (`ProjectileCount`)**:
+  - Added dedicated `Ammo Stack Size (1 ~ 1000)` (`StackMaxSize` capped and validated at `<= 1000` for ammo, with server-side `StackMinRandom` / `StackMaxRandom` safety clamping) and `Projectiles / Pellets per Shot` (`ProjectileCount` `1 ~ 100`, automatically synchronizing `ProjectileCount`, `BuckshotBullets`, and non-grenade `AmmoType` `"buckshot"` / `"bullet"`) across `CustomItems.Shared`, `CustomItems.Server`, Desktop Maker (`CustomItems.Editor`), and Web UI (`wwwroot/index.html`).
+  - Picking a vanilla clone template in Desktop Maker now automatically pre-fills the vanilla item's true `Weight`, `Width`, `Height`, and `StackMaxSize` (preventing cloned ammo from defaulting to surgery-kit `0.4 kg` weight or `1` stack size).
+
 ### P0 — Critical Stability, Memory, Security & Universal SPT 5.0.x Binary Fixes
 - **Universal SPT `5.0.x` Single-Binary Compatibility (`SPT50X-01`)**:
   - **Root Causes Why 5.0.1 Builds Failed on SPT 5.0.0**:

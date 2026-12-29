@@ -170,13 +170,18 @@ public sealed class CustomItemRegistrar : IOnLoad
             resolvedPrefab = new Prefab { Path = def.Models.NativePrefabBundlePath, Rcid = "" };
         }
 
+        bool isAmmo = IsAmmoTemplate(parentId, def);
+        int effectiveStackMax = isAmmo
+            ? Math.Clamp(def.Properties.StackMaxSize, 1, SchemaConstants.MaxAmmoStackSize)
+            : Math.Max(1, def.Properties.StackMaxSize);
+
         // Build OverrideProperties
         var overrides = new TemplateItemProperties
         {
             Weight = def.Properties.Weight,
             Width = def.Properties.Width,
             Height = def.Properties.Height,
-            StackMaxSize = def.Properties.StackMaxSize,
+            StackMaxSize = effectiveStackMax,
             BackgroundColor = string.IsNullOrWhiteSpace(def.BackgroundColor) ? cloneTpl.Properties?.BackgroundColor : def.BackgroundColor,
             CanSellOnRagfair = def.Acquisition.CanSellOnRagfair,
             CanRequireOnRagfair = def.Acquisition.CanRequireOnRagfair
@@ -205,6 +210,14 @@ public sealed class CustomItemRegistrar : IOnLoad
         if (def.Properties.CheckTimeModifier.HasValue) overrides.CheckTimeModifier = def.Properties.CheckTimeModifier.Value;
 
         // Ammo properties
+        if (def.Properties.ProjectileCount.HasValue)
+        {
+            int proj = Math.Clamp(def.Properties.ProjectileCount.Value, 1, SchemaConstants.MaxProjectileCount);
+            overrides.ProjectileCount = proj;
+            overrides.BuckshotBullets = proj > 1 ? proj : 0;
+            if (!string.Equals(cloneTpl.Properties?.AmmoType, "grenade", StringComparison.OrdinalIgnoreCase))
+                overrides.AmmoType = proj > 1 ? "buckshot" : "bullet";
+        }
         if (def.Properties.AmmoDamage.HasValue) overrides.Damage = def.Properties.AmmoDamage.Value;
         if (def.Properties.PenetrationPower.HasValue) overrides.PenetrationPower = def.Properties.PenetrationPower.Value;
         if (def.Properties.ArmorDamage.HasValue) overrides.ArmorDamage = def.Properties.ArmorDamage.Value;
@@ -247,6 +260,11 @@ public sealed class CustomItemRegistrar : IOnLoad
         // Apply EffectsHealth / EffectsDamage & magazine capacity directly on the newly created independent TemplateItem
         if (_templateTable.Items.TryGetValue(new MongoId(def.Id), out var createdTpl) && createdTpl.Properties != null)
         {
+            if (createdTpl.Properties.StackMaxRandom.HasValue && createdTpl.Properties.StackMaxRandom.Value > effectiveStackMax)
+                createdTpl.Properties.StackMaxRandom = effectiveStackMax;
+            if (createdTpl.Properties.StackMinRandom.HasValue && createdTpl.Properties.StackMinRandom.Value > effectiveStackMax)
+                createdTpl.Properties.StackMinRandom = effectiveStackMax;
+
             if (def.Effects.OverrideEffects)
                 ApplyEffectsOverrides(createdTpl.Properties, def.Effects);
 
@@ -654,6 +672,23 @@ public sealed class CustomItemRegistrar : IOnLoad
             };
         }
         props.EffectsDamage = damageMap;
+    }
+
+    private bool IsAmmoTemplate(MongoId parentId, CustomItemDefinition def)
+    {
+        if (ItemValidator.IsAmmoItem(def))
+            return true;
+
+        var cur = parentId;
+        for (int depth = 0; depth < 10; depth++)
+        {
+            if (string.Equals(cur.ToString(), "5485a8684bdc2da71d8b4567", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (!_templateTable.Items.TryGetValue(cur, out var tpl) || string.IsNullOrWhiteSpace(tpl.Parent.ToString()))
+                break;
+            cur = tpl.Parent;
+        }
+        return false;
     }
 
     private string FindHandbookParent(string cloneTpl)

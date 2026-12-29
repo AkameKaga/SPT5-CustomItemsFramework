@@ -10,6 +10,8 @@ public static class SchemaConstants
     public const int CurrentSchemaVersion = 1;
     public const string FrameworkVersion = "1.1.4";
     public const string AkameKagaTraderId = "696900000000000000000001";
+    public const int MaxAmmoStackSize = 1000;
+    public const int MaxProjectileCount = 100;
 }
 
 public sealed class CustomItemDefinition
@@ -127,6 +129,8 @@ public sealed class ItemPropertiesConfig
     public int? MagazineCapacity { get; set; }
 
     // 弹药 / 子弹专属属性 (Ammo)
+    /// <summary>单发弹丸数量 / 霰弹弹片数（ProjectileCount &amp; buckshotBullets，如独头弹=1、鹿弹=8；null 表示沿用克隆源）</summary>
+    public int? ProjectileCount { get; set; }
     /// <summary>肉伤 (Damage)</summary>
     public int? AmmoDamage { get; set; }
     /// <summary>穿甲值 (PenetrationPower)</summary>

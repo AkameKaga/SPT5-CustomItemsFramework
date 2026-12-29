@@ -61,6 +61,7 @@ public static partial class ItemValidator
             p.Width,
             p.Height,
             p.StackMaxSize,
+            p.ProjectileCount,
             p.MagazineCapacity,
             p.ContainerCellsH,
             p.ContainerCellsV,
@@ -210,6 +211,26 @@ public static partial class ItemValidator
                 Severity = "Error",
                 Field = "Properties.StackMaxSize",
                 Message = "堆叠数量必须 >= 1。"
+            });
+        }
+        else if (IsAmmoItem(item) && props.StackMaxSize > SchemaConstants.MaxAmmoStackSize)
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Error",
+                Field = "Properties.StackMaxSize",
+                Message = $"子弹堆叠数量不能超过 {SchemaConstants.MaxAmmoStackSize}（允许范围：1 ~ {SchemaConstants.MaxAmmoStackSize}）。"
+            });
+        }
+
+        if (props.ProjectileCount.HasValue &&
+            (props.ProjectileCount.Value < 1 || props.ProjectileCount.Value > SchemaConstants.MaxProjectileCount))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Error",
+                Field = "Properties.ProjectileCount",
+                Message = $"单发弹丸数量必须在 1 到 {SchemaConstants.MaxProjectileCount} 之间。"
             });
         }
 
@@ -502,6 +523,16 @@ public static partial class ItemValidator
                 Message = $"找不到贴图文件: assets/textures/{slot.TexturePath}"
             });
         }
+    }
+
+    public static bool IsAmmoItem(CustomItemDefinition item)
+    {
+        var p = item.Properties;
+        return string.Equals(item.Category, "ammo", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(item.ParentId, "5485a8684bdc2da71d8b4567", StringComparison.OrdinalIgnoreCase) ||
+               p.ProjectileCount.HasValue ||
+               p.AmmoDamage.HasValue ||
+               p.PenetrationPower.HasValue;
     }
 
     public static string ComputeSha256Hex(string input)

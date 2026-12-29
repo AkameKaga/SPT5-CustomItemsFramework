@@ -286,7 +286,7 @@
                                         <StackPanel Margin="0,0,10,10"><TextBlock Tag="loc:lbl_weight" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtWeight"/></StackPanel>
                                         <StackPanel Margin="0,0,10,10"><TextBlock Tag="loc:lbl_width" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtWidth"/></StackPanel>
                                         <StackPanel Margin="0,0,10,10"><TextBlock Tag="loc:lbl_height" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtHeight"/></StackPanel>
-                                        <StackPanel Margin="0,0,0,10"><TextBlock Tag="loc:lbl_stack" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtStack"/></StackPanel>
+                                        <StackPanel Margin="0,0,0,10"><TextBlock Tag="loc:lbl_stack" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtStack" TextChanged="TxtStack_TextChanged"/></StackPanel>
                                         <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_hb_price" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtHandbookPrice"/></StackPanel>
                                         <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_flea_price" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtFleaPrice"/></StackPanel>
                                         <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_max_dur" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtMaxDurability"/></StackPanel>
@@ -335,6 +335,10 @@
                             <Border x:Name="CardAmmoProps" Style="{StaticResource CardBorder}">
                                 <StackPanel>
                                     <TextBlock Tag="loc:sec_ammo_props" Style="{StaticResource SectionTitle}"/>
+                                    <UniformGrid Columns="2" Margin="0,0,0,10">
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_ammo_stack" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtAmmoStack" TextChanged="TxtAmmoStack_TextChanged"/></StackPanel>
+                                        <StackPanel><TextBlock Tag="loc:lbl_proj_count" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtProjectileCount"/></StackPanel>
+                                    </UniformGrid>
                                     <UniformGrid Columns="4">
                                         <StackPanel Margin="0,0,10,10"><TextBlock Tag="loc:lbl_dmg" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtAmmoDamage"/></StackPanel>
                                         <StackPanel Margin="0,0,10,10"><TextBlock Tag="loc:lbl_pen" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtPenetration"/></StackPanel>

@@ -274,7 +274,7 @@ textarea { resize: vertical; min-height: 64px; font-family: inherit; }
             <div class="field"><label>重量 (kg)</label><input type="number" step="0.01" id="p_weight" /></div>
             <div class="field"><label>宽度 (格)</label><input type="number" min="1" id="p_width" /></div>
             <div class="field"><label>高度 (格)</label><input type="number" min="1" id="p_height" /></div>
-            <div class="field"><label>堆叠上限</label><input type="number" min="1" id="p_stack" /></div>
+            <div class="field"><label>堆叠上限</label><input type="number" min="1" id="p_stack" oninput="const el=document.getElementById('p_ammoStack');if(el)el.value=this.value;" /></div>
             <div class="field"><label>手册基准价 (₽)</label><input type="number" id="p_handbookPrice" /></div>
             <div class="field"><label>跳蚤基准价 (₽)</label><input type="number" id="p_fleaPrice" /></div>
             <div class="field"><label>仓库交互音效</label>
@@ -302,6 +302,24 @@ textarea { resize: vertical; min-height: 64px; font-family: inherit; }
             <div class="field"><label>食物/饮料使用时间 (秒)</label><input type="number" step="0.1" id="p_foodUseTime" placeholder="留空继承原版" /></div>
             <div class="field"><label>食物/饮料最大资源量 (MaxResource)</label><input type="number" id="p_maxResource" placeholder="如矿泉水=60" /></div>
             <div class="field"><label>通用耐久上限 (MaxDurability)</label><input type="number" id="p_maxDurability" placeholder="留空继承原版" /></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>弹药 / 霰弹专属属性（子弹堆叠上限 1000；选填项留空则继承克隆源）</h3>
+          <div class="grid2" style="margin-bottom:10px">
+            <div class="field"><label>子弹堆叠数量 (1 ~ 1000)</label><input type="number" min="1" max="1000" id="p_ammoStack" oninput="document.getElementById('p_stack').value=this.value;" /></div>
+            <div class="field"><label>单发弹丸数 / 霰弹弹片数 (ProjectileCount)</label><input type="number" min="1" max="100" id="p_projectileCount" placeholder="如独头弹=1、鹿弹=8，留空继承原版" /></div>
+          </div>
+          <div class="grid4">
+            <div class="field"><label>单颗弹丸肉伤 (Damage)</label><input type="number" id="p_ammoDamage" placeholder="留空继承原版" /></div>
+            <div class="field"><label>穿甲值 (PenetrationPower)</label><input type="number" id="p_penetration" placeholder="留空继承原版" /></div>
+            <div class="field"><label>护甲伤害% (ArmorDamage)</label><input type="number" id="p_armorDamage" placeholder="留空继承原版" /></div>
+            <div class="field"><label>子弹初速 m/s (InitialSpeed)</label><input type="number" step="0.1" id="p_initSpeed" placeholder="留空继承原版" /></div>
+            <div class="field"><label>后坐力修正 (AmmoRec)</label><input type="number" step="0.1" id="p_ammoRec" placeholder="留空继承原版" /></div>
+            <div class="field"><label>精度修正 (AmmoAccr)</label><input type="number" step="0.1" id="p_ammoAccr" placeholder="留空继承原版" /></div>
+            <div class="field"><label>轻出血概率增量 (0~1)</label><input type="number" step="0.01" id="p_lbleed" placeholder="留空继承原版" /></div>
+            <div class="field"><label>重出血概率增量 (0~1)</label><input type="number" step="0.01" id="p_hbleed" placeholder="留空继承原版" /></div>
           </div>
         </div>
       </div>
@@ -684,6 +702,16 @@ function bindForm() {
   document.getElementById('p_hpRate').value = p.hpResourceRate ?? '';
   document.getElementById('p_maxResource').value = p.maxResource ?? '';
   document.getElementById('p_maxDurability').value = p.maxDurability ?? '';
+  document.getElementById('p_ammoStack').value = p.stackMaxSize ?? 1;
+  document.getElementById('p_projectileCount').value = p.projectileCount ?? '';
+  document.getElementById('p_ammoDamage').value = p.ammoDamage ?? '';
+  document.getElementById('p_penetration').value = p.penetrationPower ?? '';
+  document.getElementById('p_armorDamage').value = p.armorDamage ?? '';
+  document.getElementById('p_initSpeed').value = p.initialSpeed ?? '';
+  document.getElementById('p_ammoRec').value = p.ammoRecoil ?? '';
+  document.getElementById('p_ammoAccr').value = p.ammoAccuracy ?? '';
+  document.getElementById('p_lbleed').value = p.lightBleedingDelta ?? '';
+  document.getElementById('p_hbleed').value = p.heavyBleedingDelta ?? '';
 
   const e = c.effects || {};
   document.getElementById('e_override').checked = !!e.overrideEffects;
@@ -949,6 +977,7 @@ function addTraderOfferRow() {
 }
 
 function numOrNull(id) { const v = document.getElementById(id).value; return v === '' ? null : parseFloat(v); }
+function intOrNull(id) { const v = document.getElementById(id).value; return v === '' ? null : parseInt(v, 10); }
 
 function collectForm() {
   const c = state.current;
@@ -979,7 +1008,16 @@ function collectForm() {
     maxHpResource: numOrNull('p_maxHp'),
     hpResourceRate: numOrNull('p_hpRate'),
     maxResource: numOrNull('p_maxResource'),
-    maxDurability: numOrNull('p_maxDurability')
+    maxDurability: numOrNull('p_maxDurability'),
+    projectileCount: intOrNull('p_projectileCount'),
+    ammoDamage: intOrNull('p_ammoDamage'),
+    penetrationPower: intOrNull('p_penetration'),
+    armorDamage: intOrNull('p_armorDamage'),
+    initialSpeed: numOrNull('p_initSpeed'),
+    ammoRecoil: numOrNull('p_ammoRec'),
+    ammoAccuracy: numOrNull('p_ammoAccr'),
+    lightBleedingDelta: numOrNull('p_lbleed'),
+    heavyBleedingDelta: numOrNull('p_hbleed')
   };
   c.effects.overrideEffects = document.getElementById('e_override').checked;
   c.effects.energyDelta = numOrNull('e_energy');
