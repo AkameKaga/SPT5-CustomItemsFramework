@@ -491,10 +491,6 @@ public partial class MainWindow : Window
 
     private void RefreshAssetDropdowns()
     {
-        var icons = new List<string> { "" };
-        icons.AddRange(_store.ListAssets("icons"));
-        CmbCustomIcon.ItemsSource = icons;
-
         var models = new List<string> { "" };
         models.AddRange(_store.ListAssets("models"));
         CmbSlotModel.ItemsSource = models;
@@ -682,9 +678,6 @@ public partial class MainWindow : Window
         TxtItemShortEn.Text = enLoc?.ShortName ?? "";
         TxtItemDescEn.Text = enLoc?.Description ?? "";
 
-        CmbCustomIcon.SelectedItem = c.CustomIconPath ?? "";
-        UpdateCustomIconPreview(c.CustomIconPath);
-
         RefreshCloneAndAnimCards();
         UpdateDynamicPropertyCards();
 
@@ -792,44 +785,6 @@ public partial class MainWindow : Window
 
         RebuildTraderOffersPanel();
         CaptureSavedSnapshot();
-    }
-
-    private void UpdateCustomIconPreview(string? iconRelPath)
-    {
-        if (string.IsNullOrWhiteSpace(iconRelPath))
-        {
-            ImgCustomIconPreview.Source = _iconCache.GetCachedImmediate(_selectedCloneTpl);
-            return;
-        }
-        var full = _store.ResolveSafeAssetPath($"icons/{iconRelPath.TrimStart('/')}");
-        ImgCustomIconPreview.Source = full != null ? LoadBitmapSafe(full) : null;
-    }
-
-    private void CmbCustomIcon_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!IsLoaded) return;
-        UpdateCustomIconPreview(CmbCustomIcon.SelectedItem?.ToString());
-    }
-
-    private void BrowseCustomIcon_Click(object sender, RoutedEventArgs e)
-    {
-        var dlg = new OpenFileDialog { Filter = "图标图片 (*.png;*.jpg;*.jpeg;*.webp)|*.png;*.jpg;*.jpeg;*.webp" };
-        if (dlg.ShowDialog() != true) return;
-        try
-        {
-            var name = _store.ImportAssetFile("icons", dlg.FileName);
-            RefreshAssetDropdowns();
-            CmbCustomIcon.SelectedItem = name;
-            UpdateCustomIconPreview(name);
-            SetToast($"已导入自定义图标: assets/icons/{name}", false);
-        }
-        catch (Exception ex) { SetToast($"导入图标失败: {ex.Message}", true); }
-    }
-
-    private void ClearCustomIcon_Click(object sender, RoutedEventArgs e)
-    {
-        CmbCustomIcon.SelectedItem = "";
-        UpdateCustomIconPreview("");
     }
 
     private void RefreshCloneAndAnimCards()
@@ -1504,7 +1459,6 @@ public partial class MainWindow : Window
         c.CloneFromTpl = _selectedCloneTpl;
         c.Category = GetSelectedCategoryKey();
         c.BackgroundColor = CmbBgColor.SelectedIndex >= 0 && CmbBgColor.SelectedIndex < BgColors.Length ? BgColors[CmbBgColor.SelectedIndex].Key : "orange";
-        c.CustomIconPath = CmbCustomIcon.SelectedItem?.ToString() ?? "";
 
         c.Locales["ch"] = new ItemLocaleText
         {

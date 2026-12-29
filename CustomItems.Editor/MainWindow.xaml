@@ -249,28 +249,6 @@
                                     <TextBox x:Name="TxtItemDescEn" AcceptsReturn="True" TextWrapping="Wrap" Height="56"/>
                                 </StackPanel>
                             </Border>
-
-                            <!-- Custom Icon card -->
-                            <Border Style="{StaticResource CardBorder}">
-                                <StackPanel>
-                                    <TextBlock Tag="loc:sec_custom_icon" Style="{StaticResource SectionTitle}"/>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="68"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Border Grid.Column="0" Width="60" Height="60" CornerRadius="6" Background="#0A0D12" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1">
-                                            <Image x:Name="ImgCustomIconPreview" Stretch="Uniform" Margin="3"/>
-                                        </Border>
-                                        <ComboBox x:Name="CmbCustomIcon" Grid.Column="1" VerticalAlignment="Center" Margin="10,0,10,0" SelectionChanged="CmbCustomIcon_SelectionChanged"/>
-                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Tag="loc:btn_imp_icon" Style="{StaticResource PrimaryBtn}" Click="BrowseCustomIcon_Click" Margin="0,0,6,0"/>
-                                            <Button Tag="loc:btn_clear_icon" Click="ClearCustomIcon_Click"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>
