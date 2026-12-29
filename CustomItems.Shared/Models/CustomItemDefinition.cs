@@ -8,7 +8,7 @@ namespace CustomItems.Shared.Models;
 public static class SchemaConstants
 {
     public const int CurrentSchemaVersion = 1;
-    public const string FrameworkVersion = "1.1.2";
+    public const string FrameworkVersion = "1.1.4";
     public const string AkameKagaTraderId = "696900000000000000000001";
 }
 

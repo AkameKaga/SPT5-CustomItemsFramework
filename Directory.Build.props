@@ -2,10 +2,10 @@
   <Import Project="Directory.Build.props.user" Condition="Exists('Directory.Build.props.user')" />
 
   <PropertyGroup>
-    <FrameworkVersion>1.1.2</FrameworkVersion>
+    <FrameworkVersion>1.1.4</FrameworkVersion>
     <Version>$(FrameworkVersion)</Version>
-    <AssemblyVersion>1.1.2.0</AssemblyVersion>
-    <FileVersion>1.1.2.0</FileVersion>
+    <AssemblyVersion>1.1.4.0</AssemblyVersion>
+    <FileVersion>1.1.4.0</FileVersion>
     <Authors>AkameKaga</Authors>
     <Product>SPT5 Custom Items Framework</Product>
   </PropertyGroup>

@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.1.2-audit-fix] (Branch: `fix/comprehensive-audit`)
+## [1.1.4] - Unreleased (Branch: `fix/comprehensive-audit`)
 
 ### P0 — Critical Stability, Memory, Security & Universal SPT 5.0.x Binary Fixes
 - **Universal SPT `5.0.x` Single-Binary Compatibility (`SPT50X-01`)**:
