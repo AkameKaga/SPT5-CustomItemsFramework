@@ -440,6 +440,9 @@ public partial class MainWindow : Window
 
     private void BuildArmorZoneCheckboxes()
     {
+        var prevChecked = new HashSet<string>(
+            _armorZoneCheckboxes.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key),
+            StringComparer.OrdinalIgnoreCase);
         ArmorZonesPanel.Children.Clear();
         _armorZoneCheckboxes.Clear();
         foreach (var z in ArmorZoneOptions)
@@ -447,7 +450,8 @@ public partial class MainWindow : Window
             var chk = new CheckBox
             {
                 Content = z.GetLabel(_isEnglish),
-                Width = 142,
+                IsChecked = prevChecked.Contains(z.Key),
+                Width = 164,
                 Margin = new Thickness(0, 0, 8, 6)
             };
             ArmorZonesPanel.Children.Add(chk);
@@ -1200,6 +1204,7 @@ public partial class MainWindow : Window
         BuildDamageEffectRows();
         BuildMapCheckboxes();
         BuildContainerCategoryCheckboxes();
+        BuildArmorZoneCheckboxes();
         ReloadAll();
         if (_current != null) BindCurrentToForm();
     }
