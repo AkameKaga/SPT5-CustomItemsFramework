@@ -14,7 +14,14 @@ namespace CustomItems.Editor;
 /// </summary>
 public sealed class VanillaIconCache
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private static readonly HttpClient Http = CreateHttpClient();
+
+    private static HttpClient CreateHttpClient()
+    {
+        var c = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "SPT5-CustomItemsFramework/1.1.4");
+        return c;
+    }
 
     private readonly string _cacheDir;
     private readonly ConcurrentDictionary<string, BitmapImage> _memCache = new(StringComparer.OrdinalIgnoreCase);
@@ -33,9 +40,10 @@ public sealed class VanillaIconCache
         var key = tplId.Trim().ToLowerInvariant();
         if (_memCache.TryGetValue(key, out var cached)) return cached;
 
-        var localFile = Path.Combine(_cacheDir, $"{key}.jpg");
-        if (File.Exists(localFile))
+        foreach (var ext in new[] { ".webp", ".jpg", ".png" })
         {
+            var localFile = Path.Combine(_cacheDir, $"{key}{ext}");
+            if (!File.Exists(localFile)) continue;
             var bmp = LoadFrozenBitmap(localFile);
             if (bmp != null)
             {
@@ -73,13 +81,20 @@ public sealed class VanillaIconCache
             BitmapImage? bmp = null;
             try
             {
-                var localFile = Path.Combine(_cacheDir, $"{key}.jpg");
-                var bytes = await TryDownloadBytesAsync($"https://assets.tarkov.dev/{key}-icon.jpg")
-                         ?? await TryDownloadBytesAsync($"https://assets.tarkov.dev/{key}-grid-image.jpg");
+                // tarkov.dev serves all newer EFT items (ballistic plates, new ammo/gear) as .webp;
+                // fall back to .jpg for older cached endpoints.
+                (byte[] Bytes, string Ext)? downloaded =
+                    await TryDownloadImageAsync($"https://assets.tarkov.dev/{key}-icon.webp", ".webp")
+                    ?? await TryDownloadImageAsync($"https://assets.tarkov.dev/{key}-grid-image.webp", ".webp")
+                    ?? await TryDownloadImageAsync($"https://assets.tarkov.dev/{key}-icon.jpg", ".jpg")
+                    ?? await TryDownloadImageAsync($"https://assets.tarkov.dev/{key}-grid-image.jpg", ".jpg");
 
-                if (bytes is { Length: > 100 })
+                if (downloaded is { Bytes.Length: > 100 } dl)
                 {
-                    await File.WriteAllBytesAsync(localFile, bytes);
+                    var localFile = Path.Combine(_cacheDir, $"{key}{dl.Ext}");
+                    var tmpFile = $"{localFile}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+                    await File.WriteAllBytesAsync(tmpFile, dl.Bytes);
+                    File.Move(tmpFile, localFile, overwrite: true);
                     bmp = LoadFrozenBitmap(localFile);
                     if (bmp != null) _memCache[key] = bmp;
                 }
@@ -118,13 +133,17 @@ public sealed class VanillaIconCache
         });
     }
 
-    private static async Task<byte[]?> TryDownloadBytesAsync(string url)
+    private static async Task<(byte[] Bytes, string Ext)?> TryDownloadImageAsync(string url, string ext)
     {
         try
         {
             using var resp = await Http.GetAsync(url);
             if (!resp.IsSuccessStatusCode) return null;
-            return await resp.Content.ReadAsByteArrayAsync();
+            var mediaType = resp.Content.Headers.ContentType?.MediaType;
+            if (!string.IsNullOrEmpty(mediaType) && !mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                return null;
+            var bytes = await resp.Content.ReadAsByteArrayAsync();
+            return bytes.Length > 100 ? (bytes, ext) : null;
         }
         catch { return null; }
     }
