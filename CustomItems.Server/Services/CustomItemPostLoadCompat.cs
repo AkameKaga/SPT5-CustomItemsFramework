@@ -189,7 +189,20 @@ public sealed class CustomItemPostLoadCompat : IOnLoad
 
         foreach (var def in _registrar.RegisteredDefinitions)
         {
-            totalSlotsInjected += InjectSlotCompatibility(new MongoId(def.Id), new MongoId(def.CloneFromTpl));
+            var newId = new MongoId(def.Id);
+            totalSlotsInjected += InjectSlotCompatibility(newId, new MongoId(def.CloneFromTpl));
+
+            if (def.Properties.ExtraCompatibleTpls is { Count: > 0 })
+            {
+                foreach (var extraTpl in def.Properties.ExtraCompatibleTpls.Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (ItemValidator.IsValidMongoId(extraTpl) &&
+                        !extraTpl.Equals(def.CloneFromTpl, StringComparison.OrdinalIgnoreCase))
+                    {
+                        totalSlotsInjected += InjectSlotCompatibility(newId, new MongoId(extraTpl));
+                    }
+                }
+            }
 
             if (def.Acquisition.LootSpawn.Enabled && def.Acquisition.LootSpawn.RelativeProbability > 0)
             {

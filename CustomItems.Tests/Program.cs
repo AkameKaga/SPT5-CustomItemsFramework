@@ -414,6 +414,23 @@ RunTest("ItemValidator: enforces ammo StackMaxSize <= 1000, validates Projectile
     Assert(burnErrs.Any(i => i.Severity == "Error" && i.Field == "Properties.DurabilityBurnModificator"), "Negative DurabilityBurnModificator must fail");
     Assert(burnErrs.Any(i => i.Severity == "Error" && i.Field == "Properties.HeatFactor"), "Negative HeatFactor must fail");
     Assert(burnErrs.Any(i => i.Severity == "Error" && i.Field == "Properties.CoolFactor"), "Negative CoolFactor must fail");
+
+    // VisualModelReferenceTpl & ExtraCompatibleTpls (muzzle model swap & cross-caliber compatibility)
+    var muzzle = MakeValidItem("696999000000000000000036");
+    muzzle.Category = "weapon_mods";
+    muzzle.Models.VisualModelReferenceTpl = "626673016f1edc06f30cf6d5";
+    muzzle.Properties.ExtraCompatibleTpls.Add("5a7c147ce899ef00150bd8b8");
+    Assert(!ItemValidator.Validate(muzzle).Any(i => i.Severity == "Error"), "Valid VisualModelReferenceTpl & ExtraCompatibleTpls must pass");
+
+    var mSig1 = ItemValidator.ComputeGameplaySignature(muzzle);
+    muzzle.Properties.ExtraCompatibleTpls.Add("56df2942d2720b5f668b4567");
+    Assert(mSig1 != ItemValidator.ComputeGameplaySignature(muzzle), "GameplaySignature must change when ExtraCompatibleTpls changes");
+
+    muzzle.Models.VisualModelReferenceTpl = "invalid_tpl";
+    muzzle.Properties.ExtraCompatibleTpls.Add("bad_extra");
+    var mErrs = ItemValidator.Validate(muzzle);
+    Assert(mErrs.Any(i => i.Severity == "Error" && i.Field == "Models.VisualModelReferenceTpl"), "Invalid VisualModelReferenceTpl must fail");
+    Assert(mErrs.Any(i => i.Severity == "Error" && i.Field.StartsWith("Properties.ExtraCompatibleTpls")), "Invalid ExtraCompatibleTpls must fail");
 });
 
 // 9. Removable Ballistic Plates (US NIJ Level III / SAPI / Granit) catalog discovery & BluntThroughput validation

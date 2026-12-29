@@ -57,6 +57,7 @@ public static partial class ItemValidator
             Id = def.Id.Trim().ToLowerInvariant(),
             def.CloneFromTpl,
             def.ParentId,
+            def.Models.VisualModelReferenceTpl,
             p.Weight,
             p.Width,
             p.Height,
@@ -66,6 +67,7 @@ public static partial class ItemValidator
             p.DurabilityBurnModificator,
             p.HeatFactor,
             p.CoolFactor,
+            ExtraCompat = (p.ExtraCompatibleTpls ?? new()).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList(),
             p.ContainerCellsH,
             p.ContainerCellsV,
             p.ContainerMergeSingleGrid,
@@ -167,6 +169,16 @@ public static partial class ItemValidator
             });
         }
 
+        if (!string.IsNullOrWhiteSpace(item.Models.VisualModelReferenceTpl) && !IsValidMongoId(item.Models.VisualModelReferenceTpl))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Error",
+                Field = "Models.VisualModelReferenceTpl",
+                Message = "原版外观模型参考模板 ID 格式无效（留空或填写 24 位十六进制 MongoId）。"
+            });
+        }
+
         if (!string.IsNullOrWhiteSpace(item.Models.AnimationReferenceTpl) && !IsValidMongoId(item.Models.AnimationReferenceTpl))
         {
             issues.Add(new ValidationIssue
@@ -175,6 +187,23 @@ public static partial class ItemValidator
                 Field = "Models.AnimationReferenceTpl",
                 Message = "动画参考模板 ID 格式无效（留空或填写 24 位十六进制 MongoId）。"
             });
+        }
+
+        if (item.Properties.ExtraCompatibleTpls != null)
+        {
+            for (int i = 0; i < item.Properties.ExtraCompatibleTpls.Count; i++)
+            {
+                var ex = item.Properties.ExtraCompatibleTpls[i];
+                if (!IsValidMongoId(ex))
+                {
+                    issues.Add(new ValidationIssue
+                    {
+                        Severity = "Error",
+                        Field = $"Properties.ExtraCompatibleTpls[{i}]",
+                        Message = $"第 {i + 1} 条额外兼容参考模板 ID '{ex}' 格式无效（必须为 24 位十六进制 MongoId）。"
+                    });
+                }
+            }
         }
 
         var hasName = item.Locales != null && item.Locales.Values.Any(l => !string.IsNullOrWhiteSpace(l.Name));

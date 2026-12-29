@@ -133,6 +133,8 @@ public sealed class ItemPropertiesConfig
     public double? HeatFactor { get; set; }
     /// <summary>冷却系数 (CoolFactor，枪械配件有效；越大散热越快；null=继承原版)</summary>
     public double? CoolFactor { get; set; }
+    /// <summary>枪口配件额外兼容参考模板 ID 列表（如克隆 .45 消音器后再添加 9mm 消音器，即可同时装到 .45 和 9mm 枪口上）</summary>
+    public List<string> ExtraCompatibleTpls { get; set; } = new();
 
     // 弹药 / 子弹专属属性 (Ammo)
     /// <summary>单发弹丸数量 / 霰弹弹片数（ProjectileCount &amp; buckshotBullets，如独头弹=1、鹿弹=8；null 表示沿用克隆源）</summary>
@@ -255,7 +257,10 @@ public sealed class CustomStimBuffEntry
 
 public sealed class ItemModelConfig
 {
-    /// <summary>动画与动作参考的原版物品 Tpl（留空则使用 CloneFromTpl）</summary>
+    /// <summary>原版 3D 外观模型参考物品 Tpl（覆写 Prefab；留空则沿用 CloneFromTpl 的原版模型，例如克隆 9mm 消音器并套用 .45 消音器的 3D 模型）</summary>
+    public string VisualModelReferenceTpl { get; set; } = string.Empty;
+
+    /// <summary>动画与动作参考的原版物品 Tpl（覆写 UsePrefab；留空则使用 CloneFromTpl）</summary>
     public string AnimationReferenceTpl { get; set; } = string.Empty;
 
     /// <summary>原生 AssetBundle 覆写（可选：若提供完整 Unity 6 Prefab Bundle 路径则直接替换 Prefab）</summary>

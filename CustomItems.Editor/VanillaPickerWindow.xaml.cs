@@ -29,6 +29,7 @@ public partial class VanillaPickerWindow : Window
     private static readonly (string Key, string LabelCh, string LabelEn)[] Groups =
     {
         ("supported", "全部支持类别（配件/弹药/医疗/饮食/容器/头甲）", "All Supported"),
+        ("muzzles", "枪口配件（消音器 / 制退器 / 消焰器）", "Muzzle Devices (Silencers / Brakes)"),
         ("weapon_mods", "枪械配件（弹匣/握把/枪口/瞄具等）", "Weapon Mods"),
         ("ammo", "弹药 / 子弹", "Ammo"),
         ("medical", "医疗用品 / 针剂 / 手术包", "Medical"),
@@ -46,7 +47,7 @@ public partial class VanillaPickerWindow : Window
 
     public OfflineVanillaItem? SelectedItem { get; private set; }
 
-    public VanillaPickerWindow(OfflineCatalog catalog, VanillaIconCache iconCache, bool usableOnly, bool isEnglish, string title)
+    public VanillaPickerWindow(OfflineCatalog catalog, VanillaIconCache iconCache, bool usableOnly, bool isEnglish, string title, string initialGroupKey = "supported")
     {
         InitializeComponent();
         _catalog = catalog;
@@ -57,7 +58,8 @@ public partial class VanillaPickerWindow : Window
         TxtPickerTitle.Text = title;
 
         GroupFilterBox.ItemsSource = Groups.Select(g => isEnglish ? g.LabelEn : g.LabelCh).ToList();
-        GroupFilterBox.SelectedIndex = 0;
+        int initIdx = Array.FindIndex(Groups, g => g.Key.Equals(initialGroupKey, StringComparison.OrdinalIgnoreCase));
+        GroupFilterBox.SelectedIndex = initIdx >= 0 ? initIdx : 0;
         RunSearch();
     }
 

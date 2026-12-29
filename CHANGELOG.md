@@ -3,6 +3,9 @@
 ## [1.1.4] - Unreleased (Branch: `fix/comprehensive-audit`)
 
 ### New Features (v1.1.4)
+- **Vanilla 3D Visual Model Override (`VisualModelReferenceTpl`) & Muzzle Cross-Caliber Compatibility (`ExtraCompatibleTpls`)**:
+  - Added **Vanilla 3D Visual Model Override** (`Prefab` swap in Tab D) so any cloned item (e.g. a 9mm silencer) can directly adopt another vanilla item's 3D model (e.g. a .45 silencer) without external `.obj`/`.bundle` files.
+  - Added **Muzzle / Silencer Cross-Caliber Compatibility** (`ExtraCompatibleTpls` in Weapon Mod properties + dedicated `Muzzle Devices` picker filter), allowing a cloned muzzle device (e.g. .45 silencer) to also mount onto additional caliber barrels (e.g. 9mm / 5.56) via `CustomItemPostLoadCompat`. *(Currently focused on muzzle devices; additional mod types can be expanded on demand.)*
 - **Removed Web Management UI**: Removed `wwwroot/index.html`, `VanillaCatalogService`, and Web write endpoints; slimmed `CustomItemsHttpListener` into a read-only GET asset-sync service (`/custom-items/api/manifest`, `/asset/*`, `/status`) for `CustomItems.Client` and Project Fika co-op. All item creation and management is unified in the standalone desktop app (`独立物品制作器.exe`).
 - **Weapon Mod & Ammo Thermal/Durability Tuning**: Added `DurabilityBurnModificator` (耐久损耗倍率) and `HeatFactor` (发热系数) to both Weapon Mods and Ammo panels, plus `CoolFactor` (冷却系数) to Weapon Mods in Desktop Maker, Server registration, validator, and Fika `GameplaySignature`.
 - **Removable Ballistic Plates Support (`armor_plates` — US NIJ Level III/IV SAPI, ESAPI, ESBI Side, RU Granit/Korund)**:

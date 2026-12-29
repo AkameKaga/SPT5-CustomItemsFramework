@@ -169,6 +169,17 @@ public sealed class CustomItemRegistrar : IOnLoad
         {
             resolvedPrefab = new Prefab { Path = def.Models.NativePrefabBundlePath, Rcid = "" };
         }
+        else if (!string.IsNullOrWhiteSpace(def.Models.VisualModelReferenceTpl) &&
+                 ItemValidator.IsValidMongoId(def.Models.VisualModelReferenceTpl) &&
+                 _templateTable.Items.TryGetValue(new MongoId(def.Models.VisualModelReferenceTpl), out var visRefTpl) &&
+                 visRefTpl.Properties?.Prefab != null)
+        {
+            resolvedPrefab = new Prefab
+            {
+                Path = visRefTpl.Properties.Prefab.Path,
+                Rcid = visRefTpl.Properties.Prefab.Rcid
+            };
+        }
 
         bool isAmmo = IsAmmoTemplate(parentId, def);
         int effectiveStackMax = isAmmo

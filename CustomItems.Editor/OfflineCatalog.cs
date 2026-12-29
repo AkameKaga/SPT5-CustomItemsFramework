@@ -26,7 +26,8 @@ public sealed record OfflineVanillaItem(
     double? BluntThroughput = null,
     double? SpeedPenalty = null,
     double? MousePenalty = null,
-    double? ErgoPenalty = null);
+    double? ErgoPenalty = null,
+    bool IsMuzzleDevice = false);
 
 public sealed record OfflineTrader(string Id, string Nickname);
 
@@ -42,6 +43,10 @@ public sealed class OfflineCatalog
     private const string NodeFood = "5448e8d04bdc2ddf718b4569";
     private const string NodeDrink = "5448e8d64bdc2dce718b4568";
     private const string NodeMod = "5448fe124bdc2da5018b4567";
+    private const string NodeMuzzleBase = "5448fe7a4bdc2d6f028b456b";
+    private const string NodeSilencer = "550aa4cd4bdc2dd8348b456c";
+    private const string NodeFlashHider = "550aa4bf4bdc2dd6348b456b";
+    private const string NodeMuzzleCombo = "550aa4dd4bdc2dc9348b4569";
     private const string NodeAmmo = "5485a8684bdc2da71d8b4567";
     private const string NodeSimpleContainer = "5795f317245977243854e041";
     private const string NodeMobContainer = "5448bf274bdc2dfc2f8b456a";
@@ -170,6 +175,10 @@ public sealed class OfflineCatalog
             if (groupFilter == "supported")
             {
                 if (it.GroupKey == "other") continue;
+            }
+            else if (groupFilter.Equals("muzzles", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!it.IsMuzzleDevice) continue;
             }
             else if (groupFilter.Equals("armor", StringComparison.OrdinalIgnoreCase))
             {
@@ -390,6 +399,18 @@ public sealed class OfflineCatalog
             return "other";
         }
 
+        bool IsMuzzle(string parentId)
+        {
+            var cur = parentId;
+            for (int depth = 0; depth < 8 && !string.IsNullOrEmpty(cur); depth++)
+            {
+                if (cur == NodeMuzzleBase || cur == NodeSilencer || cur == NodeFlashHider || cur == NodeMuzzleCombo)
+                    return true;
+                if (!parentOf.TryGetValue(cur, out cur!)) break;
+            }
+            return false;
+        }
+
         var list = new List<OfflineVanillaItem>(rawItems.Count);
         var dict = new Dictionary<string, OfflineVanillaItem>(rawItems.Count, StringComparer.OrdinalIgnoreCase);
 
@@ -400,13 +421,14 @@ public sealed class OfflineCatalog
             var shortCh = Lookup(chMap, enMap, $"{id} ShortName") ?? nameCh;
             var shortEn = Lookup(enMap, chMap, $"{id} ShortName") ?? nameEn;
             var group = Classify(parent, hasPlateColliders);
+            bool isMuzzle = IsMuzzle(parent);
 
             var entry = new OfflineVanillaItem(
                 id, nameCh, nameEn, shortCh, shortEn, parent, group, prefab, usePrefab,
                 weight, width, height, stackMax, projCount,
                 aCls > 0 ? aCls : null,
                 aDur > 0 ? aDur : null,
-                aMat, blunt, spdPen, msePen, ergPen);
+                aMat, blunt, spdPen, msePen, ergPen, isMuzzle);
             list.Add(entry);
             dict[id] = entry;
         }

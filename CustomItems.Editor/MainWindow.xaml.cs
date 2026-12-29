@@ -242,6 +242,7 @@ public partial class MainWindow : Window
     private bool _suppressListSelect;
 
     private string _selectedCloneTpl = "5d02778e86f774203e7dedbe";
+    private string _selectedVisualRefTpl = string.Empty;
     private string _selectedAnimRefTpl = string.Empty;
 
     private readonly Dictionary<string, (CheckBox En, TextBox Dur, TextBox Cost, TextBox PMin, TextBox PMax)> _dmgControls = new();
@@ -663,6 +664,7 @@ public partial class MainWindow : Window
         TxtId.Text = c.Id;
         TxtInternalName.Text = c.InternalName;
         _selectedCloneTpl = c.CloneFromTpl;
+        _selectedVisualRefTpl = c.Models.VisualModelReferenceTpl ?? "";
         _selectedAnimRefTpl = c.Models.AnimationReferenceTpl ?? "";
 
         int catIdx = _categories.FindIndex(x => x.Key.Equals(c.Category, StringComparison.OrdinalIgnoreCase));
@@ -715,6 +717,7 @@ public partial class MainWindow : Window
         SetSyncedDurBurnText(p.DurabilityBurnModificator?.ToString(CultureInfo.InvariantCulture) ?? "");
         SetSyncedHeatFactorText(p.HeatFactor?.ToString(CultureInfo.InvariantCulture) ?? "");
         TxtModCoolFactor.Text = p.CoolFactor?.ToString(CultureInfo.InvariantCulture) ?? "";
+        RebuildExtraCompatMuzzlesPanel();
 
         // Ammo props
         TxtProjectileCount.Text = p.ProjectileCount?.ToString() ?? "";
@@ -843,6 +846,20 @@ public partial class MainWindow : Window
         if (ImgCloneSourceIcon.Source == null)
             _iconCache.RequestIconAsync(_selectedCloneTpl, img => { if (img != null) ImgCloneSourceIcon.Source = img; });
 
+        var effectiveVisualTpl = string.IsNullOrWhiteSpace(_selectedVisualRefTpl) ? _selectedCloneTpl : _selectedVisualRefTpl;
+        var visualItem = _catalog.GetItemById(effectiveVisualTpl);
+        bool isVisualFollowingClone = string.IsNullOrWhiteSpace(_selectedVisualRefTpl);
+        TxtVisualRefName.Text = visualItem != null
+            ? (_isEnglish ? visualItem.NameEn : visualItem.NameCh) + (isVisualFollowingClone ? (_isEnglish ? " (Default)" : "（跟随克隆源）") : "")
+            : (_isEnglish ? "Follow Clone Source" : "跟随克隆源物品");
+        TxtVisualRefSub.Text = visualItem != null
+            ? (_isEnglish ? $"Short: {visualItem.ShortNameEn}" : $"简称：{visualItem.ShortNameCh}")
+            : "";
+
+        ImgVisualRefIcon.Source = _iconCache.GetCachedImmediate(effectiveVisualTpl);
+        if (ImgVisualRefIcon.Source == null)
+            _iconCache.RequestIconAsync(effectiveVisualTpl, img => { if (img != null) ImgVisualRefIcon.Source = img; });
+
         var effectiveAnimTpl = string.IsNullOrWhiteSpace(_selectedAnimRefTpl) ? _selectedCloneTpl : _selectedAnimRefTpl;
         var animItem = _catalog.GetItemById(effectiveAnimTpl);
         bool isFollowingClone = string.IsNullOrWhiteSpace(_selectedAnimRefTpl);
@@ -857,7 +874,71 @@ public partial class MainWindow : Window
         if (ImgAnimRefIcon.Source == null)
             _iconCache.RequestIconAsync(effectiveAnimTpl, img => { if (img != null) ImgAnimRefIcon.Source = img; });
 
-        if (_current != null) RebuildArmorInsertsPanel();
+        if (_current != null)
+        {
+            RebuildArmorInsertsPanel();
+            RebuildExtraCompatMuzzlesPanel();
+        }
+    }
+
+    private void RebuildExtraCompatMuzzlesPanel()
+    {
+        if (ExtraCompatMuzzlesPanel == null) return;
+        ExtraCompatMuzzlesPanel.Children.Clear();
+        if (_current == null) return;
+
+        var list = _current.Properties.ExtraCompatibleTpls ?? new List<string>();
+        if (list.Count == 0)
+        {
+            ExtraCompatMuzzlesPanel.Children.Add(new TextBlock
+            {
+                Text = _isEnglish
+                    ? "No extra muzzle compatibility added (only inherits clone source's slots)."
+                    : "暂未添加额外兼容枪口（当前仅继承克隆源本身的枪口兼容性）。",
+                Foreground = (Brush)FindResource("MutedBrush"),
+                FontSize = 11.5
+            });
+            return;
+        }
+
+        for (int i = 0; i < list.Count; i++)
+        {
+            int idx = i;
+            var tplId = list[idx];
+            var refItem = _catalog.GetItemById(tplId);
+            var title = refItem != null
+                ? $"{(_isEnglish ? refItem.NameEn : refItem.NameCh)}  ({tplId})"
+                : tplId;
+
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var delBtn = new Button
+            {
+                Content = _isEnglish ? "Remove" : "移除",
+                Style = (Style)FindResource("DangerBtn"),
+                Padding = new Thickness(10, 3, 10, 3)
+            };
+            DockPanel.SetDock(delBtn, Dock.Right);
+            delBtn.Click += (_, _) =>
+            {
+                if (_current?.Properties.ExtraCompatibleTpls != null && idx < _current.Properties.ExtraCompatibleTpls.Count)
+                {
+                    _current.Properties.ExtraCompatibleTpls.RemoveAt(idx);
+                    RebuildExtraCompatMuzzlesPanel();
+                }
+            };
+
+            var tb = new TextBlock
+            {
+                Text = "• " + title,
+                Foreground = (Brush)FindResource("TextBrush"),
+                FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            row.Children.Add(delBtn);
+            row.Children.Add(tb);
+            ExtraCompatMuzzlesPanel.Children.Add(row);
+        }
     }
 
     private string GetSelectedCategoryKey()
@@ -1551,6 +1632,7 @@ public partial class MainWindow : Window
             };
         }
 
+        c.Models.VisualModelReferenceTpl = _selectedVisualRefTpl;
         c.Models.AnimationReferenceTpl = _selectedAnimRefTpl;
         c.Models.NativePrefabBundlePath = TxtNativePrefab.Text.Trim();
         SyncSelectedModelSlotFromUi();
@@ -1898,6 +1980,45 @@ public partial class MainWindow : Window
 
             RefreshCloneAndAnimCards();
             UpdateDynamicPropertyCards();
+        }
+    }
+
+    private void PickVisualRef_Click(object sender, RoutedEventArgs e)
+    {
+        var cloneItem = _catalog.GetItemById(_selectedCloneTpl);
+        string initGroup = cloneItem?.IsMuzzleDevice == true ? "muzzles" : "supported";
+        var dlg = new VanillaPickerWindow(_catalog, _iconCache, usableOnly: false, _isEnglish,
+            _isEnglish ? "Select Vanilla 3D Visual Model (Prefab)" : "选择原版 3D 外观模型（Prefab，如 .45 消音器外观）",
+            initialGroupKey: initGroup) { Owner = this };
+        if (dlg.ShowDialog() == true && dlg.SelectedItem != null)
+        {
+            _selectedVisualRefTpl = dlg.SelectedItem.Id;
+            RefreshCloneAndAnimCards();
+        }
+    }
+
+    private void ClearVisualRef_Click(object sender, RoutedEventArgs e)
+    {
+        _selectedVisualRefTpl = string.Empty;
+        RefreshCloneAndAnimCards();
+    }
+
+    private void AddExtraCompatMuzzle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_current == null) return;
+        var dlg = new VanillaPickerWindow(_catalog, _iconCache, usableOnly: false, _isEnglish,
+            _isEnglish ? "Select Muzzle / Silencer for Cross-Caliber Compatibility" : "选择要额外兼容的枪口 / 消音器（如 9mm 消音器）",
+            initialGroupKey: "muzzles") { Owner = this };
+        if (dlg.ShowDialog() == true && dlg.SelectedItem != null)
+        {
+            var id = dlg.SelectedItem.Id;
+            _current.Properties.ExtraCompatibleTpls ??= new List<string>();
+            if (!id.Equals(_selectedCloneTpl, StringComparison.OrdinalIgnoreCase) &&
+                !_current.Properties.ExtraCompatibleTpls.Contains(id, StringComparer.OrdinalIgnoreCase))
+            {
+                _current.Properties.ExtraCompatibleTpls.Add(id);
+                RebuildExtraCompatMuzzlesPanel();
+            }
         }
     }
 
