@@ -71,6 +71,8 @@ public static partial class ItemValidator
             p.ContainerAllowNesting,
             p.ArmorClass,
             p.ArmorMaterial,
+            p.MaxDurability,
+            p.BluntThroughput,
             p.InsertUniformArmorClass,
             p.InsertUniformMaxDurability,
             p.InsertUniformMaterial,
@@ -283,6 +285,16 @@ public static partial class ItemValidator
                 Severity = "Error",
                 Field = "Properties.BlindnessProtection",
                 Message = "防致盲保护值必须在 0.0 到 1.0 之间。"
+            });
+        }
+
+        if (props.BluntThroughput.HasValue && (props.BluntThroughput.Value < 0 || props.BluntThroughput.Value > 1))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = "Error",
+                Field = "Properties.BluntThroughput",
+                Message = "钝伤穿透系数必须在 0.0 到 1.0 之间。"
             });
         }
 

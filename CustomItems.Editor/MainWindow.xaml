@@ -289,7 +289,7 @@
                                         <StackPanel Margin="0,0,0,10"><TextBlock Tag="loc:lbl_stack" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtStack" TextChanged="TxtStack_TextChanged"/></StackPanel>
                                         <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_hb_price" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtHandbookPrice"/></StackPanel>
                                         <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_flea_price" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtFleaPrice"/></StackPanel>
-                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_max_dur" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtMaxDurability"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_max_dur" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtMaxDurability" TextChanged="TxtMaxDurability_TextChanged"/></StackPanel>
                                         <StackPanel Margin="0,0,0,0"><TextBlock Tag="loc:lbl_item_sound" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CmbItemSound"/></StackPanel>
                                     </UniformGrid>
                                 </StackPanel>
@@ -383,9 +383,13 @@
                             <Border x:Name="CardArmorProps" Style="{StaticResource CardBorder}">
                                 <StackPanel>
                                     <TextBlock Tag="loc:sec_armor_props" Style="{StaticResource SectionTitle}"/>
-                                    <UniformGrid Columns="4" Margin="0,0,0,10">
+                                    <UniformGrid Columns="3" Margin="0,0,0,10">
                                         <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_armor_cls" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtArmorClass"/></StackPanel>
-                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_armor_mat" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CmbArmorMaterial"/></StackPanel>
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_armor_dur" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtArmorDurability" TextChanged="TxtArmorDurability_TextChanged"/></StackPanel>
+                                        <StackPanel><TextBlock Tag="loc:lbl_armor_mat" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CmbArmorMaterial"/></StackPanel>
+                                    </UniformGrid>
+                                    <UniformGrid Columns="3" Margin="0,0,0,10">
+                                        <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_blunt" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtBluntThroughput"/></StackPanel>
                                         <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_blindness" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtBlindness"/></StackPanel>
                                         <StackPanel><TextBlock Tag="loc:lbl_deaf" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CmbDeafStrength"/></StackPanel>
                                     </UniformGrid>
@@ -395,7 +399,7 @@
                                         <StackPanel><TextBlock Tag="loc:lbl_ergo_pen" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtErgoPenalty"/></StackPanel>
                                     </UniformGrid>
 
-                                    <Border Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="6" Padding="12">
+                                    <Border x:Name="BoxSoftArmorInserts" Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="6" Padding="12">
                                         <StackPanel>
                                             <DockPanel Margin="0,0,0,8">
                                                 <TextBlock Tag="loc:sec_armor_inserts" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center"/>

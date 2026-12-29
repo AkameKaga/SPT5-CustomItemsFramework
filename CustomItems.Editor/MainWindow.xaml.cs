@@ -83,6 +83,7 @@ public partial class MainWindow : Window
         new("mag_plastic", "塑料弹匣音效", "Plastic Magazine"),
         new("mod", "枪械配件音效", "Weapon Mod"),
         new("ammo_singleround", "子弹音效", "Ammo"),
+        new("gear_armor", "护甲 / 防弹插板音效", "Armor / Ballistic Plate"),
         new("generic", "通用物品音效", "Generic")
     };
 
@@ -153,9 +154,17 @@ public partial class MainWindow : Window
         new("Titan", "钛合金 (Titan)", "Titan"),
         new("Aluminium", "铝合金 (Aluminium)", "Aluminium"),
         new("Ceramic", "陶瓷 (Ceramic)", "Ceramic"),
-        new("ArmouredSteel", "装甲钢 (ArmouredSteel)", "ArmouredSteel"),
+        new("ArmoredSteel", "装甲钢 (ArmoredSteel)", "ArmoredSteel"),
         new("Glass", "防弹玻璃 (Glass)", "Glass")
     };
+
+    private static int FindArmorMaterialIndex(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return 0;
+        var norm = raw.Trim().Equals("ArmouredSteel", StringComparison.OrdinalIgnoreCase) ? "ArmoredSteel" : raw.Trim();
+        int idx = Array.FindIndex(ArmorMaterials, m => m.Key.Equals(norm, StringComparison.OrdinalIgnoreCase));
+        return idx >= 0 ? idx : 0;
+    }
 
     private static readonly LabeledOption[] DeafStrengthOptions =
     {
@@ -684,7 +693,7 @@ public partial class MainWindow : Window
         SetSyncedStackText(p.StackMaxSize.ToString());
         TxtHandbookPrice.Text = p.HandbookPrice.ToString(CultureInfo.InvariantCulture);
         TxtFleaPrice.Text = p.FleaPrice.ToString(CultureInfo.InvariantCulture);
-        TxtMaxDurability.Text = p.MaxDurability?.ToString(CultureInfo.InvariantCulture) ?? "";
+        SetSyncedDurabilityText(p.MaxDurability?.ToString(CultureInfo.InvariantCulture) ?? "");
         int sndIdx = Array.FindIndex(ItemSounds, s => s.Key.Equals(p.ItemSound ?? "", StringComparison.OrdinalIgnoreCase));
         CmbItemSound.SelectedIndex = sndIdx >= 0 ? sndIdx : 0;
 
@@ -729,8 +738,8 @@ public partial class MainWindow : Window
 
         // Armor / Helmet / Plate props
         TxtArmorClass.Text = p.ArmorClass?.ToString() ?? "";
-        int amMatIdx = Array.FindIndex(ArmorMaterials, m => m.Key.Equals(p.ArmorMaterial, StringComparison.OrdinalIgnoreCase));
-        CmbArmorMaterial.SelectedIndex = amMatIdx >= 0 ? amMatIdx : 0;
+        CmbArmorMaterial.SelectedIndex = FindArmorMaterialIndex(p.ArmorMaterial);
+        TxtBluntThroughput.Text = p.BluntThroughput?.ToString(CultureInfo.InvariantCulture) ?? "";
         TxtBlindness.Text = p.BlindnessProtection?.ToString(CultureInfo.InvariantCulture) ?? "";
         int deafIdx = Array.FindIndex(DeafStrengthOptions, d => d.Key.Equals(p.DeafStrength, StringComparison.OrdinalIgnoreCase));
         CmbDeafStrength.SelectedIndex = deafIdx >= 0 ? deafIdx : 0;
@@ -739,8 +748,7 @@ public partial class MainWindow : Window
         TxtErgoPenalty.Text = p.WeaponErgonomicPenalty?.ToString(CultureInfo.InvariantCulture) ?? "";
         TxtInsUniClass.Text = p.InsertUniformArmorClass?.ToString() ?? "";
         TxtInsUniDur.Text = p.InsertUniformMaxDurability?.ToString() ?? "";
-        int uniMatIdx = Array.FindIndex(ArmorMaterials, m => m.Key.Equals(p.InsertUniformMaterial, StringComparison.OrdinalIgnoreCase));
-        CmbInsUniMaterial.SelectedIndex = uniMatIdx >= 0 ? uniMatIdx : 0;
+        CmbInsUniMaterial.SelectedIndex = FindArmorMaterialIndex(p.InsertUniformMaterial);
         RebuildArmorInsertsPanel();
 
         ChkOverrideEffects.IsChecked = c.Effects.OverrideEffects;
@@ -865,7 +873,8 @@ public partial class MainWindow : Window
         bool isWeaponMod = cat is "weapon_mods";
         bool isAmmo = cat is "ammo";
         bool isContainer = cat is "containers";
-        bool isArmor = cat is "armor";
+        bool isArmorPlate = cat is "armor_plates";
+        bool isArmor = cat is "armor" or "armor_plates";
 
         CardMedProps.Visibility = isMed ? Visibility.Visible : Visibility.Collapsed;
         CardFoodProps.Visibility = isFood ? Visibility.Visible : Visibility.Collapsed;
@@ -873,6 +882,7 @@ public partial class MainWindow : Window
         CardAmmoProps.Visibility = isAmmo ? Visibility.Visible : Visibility.Collapsed;
         CardContainerProps.Visibility = isContainer ? Visibility.Visible : Visibility.Collapsed;
         CardArmorProps.Visibility = isArmor ? Visibility.Visible : Visibility.Collapsed;
+        BoxSoftArmorInserts.Visibility = isArmorPlate ? Visibility.Collapsed : Visibility.Visible;
 
         // Effects tab is mainly for meds/food/drinks; keep visible for all but highlight appropriately
         TabEffects.Visibility = (isWeaponMod || isAmmo || isContainer || isArmor) ? Visibility.Collapsed : Visibility.Visible;
@@ -964,8 +974,8 @@ public partial class MainWindow : Window
             {
                 ItemsSource = ArmorMaterials.Select(m => m.GetLabel(_isEnglish)).ToList()
             };
-            int mIdx = Array.FindIndex(ArmorMaterials, m => m.Key.Equals(ov?.ArmorMaterial ?? "", StringComparison.OrdinalIgnoreCase));
-            matBox.SelectedIndex = mIdx >= 0 ? mIdx : 0;
+            int mIdx = FindArmorMaterialIndex(ov?.ArmorMaterial);
+            matBox.SelectedIndex = mIdx;
             Grid.SetColumn(matBox, 3);
 
             grid.Children.Add(tbLabel);
@@ -1478,6 +1488,7 @@ public partial class MainWindow : Window
         c.Properties.ArmorMaterial = CmbArmorMaterial.SelectedIndex >= 0 && CmbArmorMaterial.SelectedIndex < ArmorMaterials.Length
             ? ArmorMaterials[CmbArmorMaterial.SelectedIndex].Key
             : "";
+        c.Properties.BluntThroughput = ParseNullableD(TxtBluntThroughput.Text);
         c.Properties.BlindnessProtection = ParseNullableD(TxtBlindness.Text);
         c.Properties.DeafStrength = CmbDeafStrength.SelectedIndex >= 0 && CmbDeafStrength.SelectedIndex < DeafStrengthOptions.Length
             ? DeafStrengthOptions[CmbDeafStrength.SelectedIndex].Key
@@ -1555,12 +1566,22 @@ public partial class MainWindow : Window
         var avoid = _catalog.GetAllVanillaItemIds();
         foreach (var it in _allItems) avoid.Add(it.Id);
         var id = ItemValidator.GenerateUniqueMongoId(avoid);
+        string initCat = "surgery";
+        string initClone = "5d02778e86f774203e7dedbe";
+        if (CategoryFilterBox.SelectedIndex > 0 && CategoryFilterBox.SelectedIndex - 1 < _categories.Count)
+        {
+            var selCat = _categories[CategoryFilterBox.SelectedIndex - 1];
+            initCat = selCat.Key;
+            if (!string.IsNullOrWhiteSpace(selCat.DefaultCloneTpl))
+                initClone = selCat.DefaultCloneTpl;
+        }
+
         _current = new CustomItemDefinition
         {
             Id = id,
             InternalName = $"custom_item_{id[..6]}",
-            CloneFromTpl = "5d02778e86f774203e7dedbe",
-            Category = "surgery",
+            CloneFromTpl = initClone,
+            Category = initCat,
             Locales = new()
             {
                 ["ch"] = new ItemLocaleText { Name = "新建独立物品", ShortName = "新物品", Description = "" },
@@ -1571,6 +1592,20 @@ public partial class MainWindow : Window
                 TraderOffers = new() { new TraderOfferConfig { TraderId = "696900000000000000000001", LoyaltyLevel = 1, Price = 35000 } }
             }
         };
+        var baseVanilla = _catalog.GetItemById(initClone);
+        if (baseVanilla != null)
+        {
+            _current.Properties.Weight = baseVanilla.Weight;
+            _current.Properties.Width = baseVanilla.Width;
+            _current.Properties.Height = baseVanilla.Height;
+            _current.Properties.StackMaxSize = string.Equals(initCat, "ammo", StringComparison.OrdinalIgnoreCase)
+                ? Math.Clamp(baseVanilla.StackMaxSize, 1, SchemaConstants.MaxAmmoStackSize)
+                : Math.Max(1, baseVanilla.StackMaxSize);
+            if (baseVanilla.MaxDurability is > 0) _current.Properties.MaxDurability = baseVanilla.MaxDurability;
+            if (baseVanilla.ArmorClass is > 0) _current.Properties.ArmorClass = baseVanilla.ArmorClass;
+            if (!string.IsNullOrWhiteSpace(baseVanilla.ArmorMaterial)) _current.Properties.ArmorMaterial = baseVanilla.ArmorMaterial;
+            if (baseVanilla.BluntThroughput.HasValue) _current.Properties.BluntThroughput = baseVanilla.BluntThroughput;
+        }
         _originalItemId = string.Empty;
         _isNew = true;
         BindCurrentToForm();
@@ -1740,6 +1775,32 @@ public partial class MainWindow : Window
         _syncingStackText = false;
     }
 
+    private bool _syncingDurabilityText;
+
+    private void SetSyncedDurabilityText(string value)
+    {
+        _syncingDurabilityText = true;
+        TxtMaxDurability.Text = value;
+        TxtArmorDurability.Text = value;
+        _syncingDurabilityText = false;
+    }
+
+    private void TxtMaxDurability_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_syncingDurabilityText || !IsLoaded || TxtArmorDurability == null) return;
+        _syncingDurabilityText = true;
+        TxtArmorDurability.Text = TxtMaxDurability.Text;
+        _syncingDurabilityText = false;
+    }
+
+    private void TxtArmorDurability_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_syncingDurabilityText || !IsLoaded || TxtMaxDurability == null) return;
+        _syncingDurabilityText = true;
+        TxtMaxDurability.Text = TxtArmorDurability.Text;
+        _syncingDurabilityText = false;
+    }
+
     private void PickCloneTpl_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new VanillaPickerWindow(_catalog, _iconCache, usableOnly: false, _isEnglish, _isEnglish ? "Select Vanilla Item to Clone" : "选择克隆源原版物品（带图标预览）") { Owner = this };
@@ -1765,6 +1826,18 @@ public partial class MainWindow : Window
                 ? Math.Clamp(sel.StackMaxSize, 1, SchemaConstants.MaxAmmoStackSize)
                 : Math.Max(1, sel.StackMaxSize);
             SetSyncedStackText(defaultStack.ToString());
+
+            // Auto-populate plate / armor base stats so removable plates immediately show their real class, durability, material & blunt stats
+            if (grp is "armor_plates" or "armor")
+            {
+                SetSyncedDurabilityText(sel.MaxDurability is > 0 ? sel.MaxDurability.Value.ToString() : "");
+                TxtArmorClass.Text = sel.ArmorClass is > 0 ? sel.ArmorClass.Value.ToString() : "";
+                CmbArmorMaterial.SelectedIndex = FindArmorMaterialIndex(sel.ArmorMaterial);
+                TxtBluntThroughput.Text = sel.BluntThroughput?.ToString(CultureInfo.InvariantCulture) ?? "";
+                TxtSpeedPenalty.Text = sel.SpeedPenalty?.ToString(CultureInfo.InvariantCulture) ?? "";
+                TxtMousePenalty.Text = sel.MousePenalty?.ToString(CultureInfo.InvariantCulture) ?? "";
+                TxtErgoPenalty.Text = sel.ErgoPenalty?.ToString(CultureInfo.InvariantCulture) ?? "";
+            }
 
             RefreshCloneAndAnimCards();
             UpdateDynamicPropertyCards();

@@ -54,6 +54,7 @@ public sealed class CategoryDefinition
         new() { Key = "weapon_mods", DisplayName = "枪械配件", DefaultCloneTpl = "55d4887d4bdc2d962f8b4570", Description = "弹匣、握把、枪口、枪托、护木、瞄具等（自动兼容原版及第三方 Mod 枪械）" },
         new() { Key = "ammo", DisplayName = "弹药 / 子弹", DefaultCloneTpl = "54527a984bdc2d4e668b4567", Description = "各类步枪/手枪/霰弹弹药（自动兼容原版及第三方 Mod 弹匣与枪膛）" },
         new() { Key = "containers", DisplayName = "容器 / 箱子 / 背包", DefaultCloneTpl = "59fb042886f7746c5005a7b2", Description = "收纳箱、背包、胸挂、安全箱等" },
-        new() { Key = "armor", DisplayName = "头盔 / 护甲 / 防弹插板", DefaultCloneTpl = "5aa7e276e5b5b000171d0647", Description = "头盔、防弹衣、防弹胸挂、面罩及插板（支持锁定内衬独立克隆）" }
+        new() { Key = "armor_plates", DisplayName = "可拆装防弹插板", DefaultCloneTpl = "656fad8c498d1b7e3e071da0", Description = "美标 III~IV 级 SAPI/ESAPI、俄标 Granit、侧板等可自由拆装插板（自动兼容全部同规格护甲与防弹胸挂）" },
+        new() { Key = "armor", DisplayName = "头盔 / 护甲 / 防弹胸挂", DefaultCloneTpl = "5aa7e276e5b5b000171d0647", Description = "头盔、防弹衣、防弹胸挂、面罩等（支持锁定软甲内衬独立克隆）" }
     };
 }

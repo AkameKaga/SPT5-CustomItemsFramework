@@ -35,7 +35,8 @@ public partial class VanillaPickerWindow : Window
         ("food", "食物", "Food"),
         ("drinks", "饮料", "Drinks"),
         ("containers", "容器 / 箱子 / 背包 / 安全箱", "Containers / Backpacks / Cases"),
-        ("armor", "头盔 / 护甲 / 面罩 / 防弹插板", "Armor / Helmets / Plates")
+        ("armor_plates", "可拆装防弹插板（美标 III~IV 级 / 俄标 / 侧板）", "Removable Ballistic Plates (US NIJ / RU / Side)"),
+        ("armor", "头盔 / 护甲 / 面罩 / 插板（全部防具）", "Armor / Helmets / Plates")
     };
 
     private readonly OfflineCatalog _catalog;
@@ -71,7 +72,7 @@ public partial class VanillaPickerWindow : Window
         {
             Item = it,
             DisplayName = _isEnglish ? it.NameEn : it.NameCh,
-            SubLabel = _isEnglish ? $"Short: {it.ShortNameEn}" : $"简称: {it.ShortNameCh}",
+            SubLabel = BuildSubLabel(it),
             GroupLabel = GroupDisplay(it.GroupKey),
             Icon = _iconCache.GetCachedImmediate(it.Id)
         }).ToList();
@@ -91,6 +92,19 @@ public partial class VanillaPickerWindow : Window
         }
     }
 
+    private string BuildSubLabel(OfflineVanillaItem it)
+    {
+        var baseSub = _isEnglish ? $"Short: {it.ShortNameEn}" : $"简称: {it.ShortNameCh}";
+        if (it.ArmorClass is > 0)
+        {
+            var extra = _isEnglish
+                ? $"  ·  [Class {it.ArmorClass} / Dur {it.MaxDurability ?? 0}{(string.IsNullOrEmpty(it.ArmorMaterial) ? "" : $" / {it.ArmorMaterial}")}]"
+                : $"  ·  [{it.ArmorClass}级 / 耐久{it.MaxDurability ?? 0}{(string.IsNullOrEmpty(it.ArmorMaterial) ? "" : $" / {it.ArmorMaterial}")}]";
+            return baseSub + extra;
+        }
+        return baseSub;
+    }
+
     private string GroupDisplay(string key) => key switch
     {
         "weapon_mods" => _isEnglish ? "Weapon Mod" : "枪械配件",
@@ -99,7 +113,8 @@ public partial class VanillaPickerWindow : Window
         "food" => _isEnglish ? "Food" : "食物",
         "drinks" => _isEnglish ? "Drink" : "饮料",
         "containers" => _isEnglish ? "Container" : "容器",
-        "armor" => _isEnglish ? "Armor / Helmet" : "头甲 / 插板",
+        "armor_plates" => _isEnglish ? "Ballistic Plate" : "可拆装插板",
+        "armor" => _isEnglish ? "Armor / Helmet" : "头甲 / 防具",
         _ => _isEnglish ? "Other" : "其他"
     };
 

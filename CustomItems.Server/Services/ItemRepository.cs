@@ -71,7 +71,19 @@ public sealed class ItemRepository
         if (!File.Exists(path)) EnsureCategoriesFile();
         try
         {
-            return JsonSerializer.Deserialize<List<CategoryDefinition>>(File.ReadAllText(path), JsonOpts) ?? CategoryDefinition.CreateDefaults();
+            var loaded = JsonSerializer.Deserialize<List<CategoryDefinition>>(File.ReadAllText(path), JsonOpts) ?? CategoryDefinition.CreateDefaults();
+            bool changed = false;
+            foreach (var def in CategoryDefinition.CreateDefaults())
+            {
+                if (!loaded.Any(c => c.Key.Equals(def.Key, StringComparison.OrdinalIgnoreCase)))
+                {
+                    loaded.Add(def);
+                    changed = true;
+                }
+            }
+            if (changed)
+                AtomicFileHelper.WriteAllTextAtomic(path, JsonSerializer.Serialize(loaded, JsonOpts));
+            return loaded;
         }
         catch (Exception ex)
         {

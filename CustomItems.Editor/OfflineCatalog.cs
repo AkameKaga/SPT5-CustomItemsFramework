@@ -12,14 +12,21 @@ public sealed record OfflineVanillaItem(
     string ShortNameCh,
     string ShortNameEn,
     string ParentId,
-    string GroupKey, // medical | food | drinks | weapon_mods | ammo | containers | armor | other
+    string GroupKey, // medical | food | drinks | weapon_mods | ammo | containers | armor_plates | armor | other
     string PrefabPath,
     string UsePrefabPath,
     double Weight = 0.4,
     int Width = 1,
     int Height = 1,
     int StackMaxSize = 1,
-    int? ProjectileCount = null);
+    int? ProjectileCount = null,
+    int? ArmorClass = null,
+    int? MaxDurability = null,
+    string ArmorMaterial = "",
+    double? BluntThroughput = null,
+    double? SpeedPenalty = null,
+    double? MousePenalty = null,
+    double? ErgoPenalty = null);
 
 public sealed record OfflineTrader(string Id, string Nickname);
 
@@ -44,8 +51,8 @@ public sealed class OfflineCatalog
     private const string NodeArmor = "5448e54d4bdc2dcc718b4568";
     private const string NodeHeadwear = "5a341c4086f77401f2541505";
     private const string NodeFaceCover = "5a341c4686f7746901558155";
-    private const string NodeArmorPlate = "644120aa86f7745785564044";
-    private const string NodeArmorPlate2 = "6ae86bbbcaa9da06590fca6d";
+    private const string NodeArmorPlate = "644120aa86ffbe10ee032b6f";
+    private const string NodeArmorPlateLegacy = "644120aa86f7745785564044";
     private const string NodeBuiltInInserts = "65649eb40bf0ed77b8044453";
 
     private readonly string _sptRoot;
@@ -164,6 +171,12 @@ public sealed class OfflineCatalog
             {
                 if (it.GroupKey == "other") continue;
             }
+            else if (groupFilter.Equals("armor", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!it.GroupKey.Equals("armor", StringComparison.OrdinalIgnoreCase) &&
+                    !it.GroupKey.Equals("armor_plates", StringComparison.OrdinalIgnoreCase))
+                    continue;
+            }
             else if (!string.IsNullOrEmpty(groupFilter) && groupFilter != "all")
             {
                 if (!it.GroupKey.Equals(groupFilter, StringComparison.OrdinalIgnoreCase)) continue;
@@ -264,7 +277,7 @@ public sealed class OfflineCatalog
         var parentOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var armorStats = new Dictionary<string, (int cls, int dur, string mat)>(StringComparer.OrdinalIgnoreCase);
         var rawLockedSlots = new Dictionary<string, List<(string slotName, string plateTpl)>>(StringComparer.OrdinalIgnoreCase);
-        var rawItems = new List<(string id, string parent, string name, string prefab, string usePrefab, double weight, int width, int height, int stackMax, int? projCount)>(4096);
+        var rawItems = new List<(string id, string parent, string name, string prefab, string usePrefab, double weight, int width, int height, int stackMax, int? projCount, int aCls, int aDur, string aMat, double? blunt, double? spdPen, double? msePen, double? ergPen, bool hasPlateColliders)>(4096);
 
         try
         {
@@ -287,12 +300,24 @@ public sealed class OfflineCatalog
                 int height = props.TryGetProperty("Height", out var htEl) && htEl.ValueKind == JsonValueKind.Number ? Math.Max(1, htEl.GetInt32()) : 1;
                 int stackMax = props.TryGetProperty("StackMaxSize", out var stEl) && stEl.ValueKind == JsonValueKind.Number ? Math.Max(1, stEl.GetInt32()) : 1;
                 int? projCount = props.TryGetProperty("ProjectileCount", out var pcEl) && pcEl.ValueKind == JsonValueKind.Number ? pcEl.GetInt32() : null;
-                rawItems.Add((id, parent, fallbackName, prefabPath, usePrefabPath, weight, width, height, stackMax, projCount));
 
-                // Capture armorClass / MaxDurability / ArmorMaterial for resolving built-in insert defaults
-                int aCls = props.TryGetProperty("armorClass", out var acEl) && acEl.ValueKind == JsonValueKind.Number ? acEl.GetInt32() : 0;
+                // Capture armorClass (stored as JSON String e.g. "4" in EFT items.json!) / MaxDurability / ArmorMaterial
+                int aCls = 0;
+                if (props.TryGetProperty("armorClass", out var acEl))
+                {
+                    if (acEl.ValueKind == JsonValueKind.Number) aCls = acEl.GetInt32();
+                    else if (acEl.ValueKind == JsonValueKind.String && int.TryParse(acEl.GetString(), out var parsedCls)) aCls = parsedCls;
+                }
                 int aDur = props.TryGetProperty("MaxDurability", out var adEl) && adEl.ValueKind == JsonValueKind.Number ? (int)Math.Round(adEl.GetDouble()) : 0;
                 string aMat = props.TryGetProperty("ArmorMaterial", out var amEl) && amEl.ValueKind == JsonValueKind.String ? amEl.GetString() ?? "" : "";
+                double? blunt = props.TryGetProperty("BluntThroughput", out var btEl) && btEl.ValueKind == JsonValueKind.Number ? btEl.GetDouble() : null;
+                double? spdPen = props.TryGetProperty("speedPenaltyPercent", out var spEl) && spEl.ValueKind == JsonValueKind.Number ? spEl.GetDouble() : null;
+                double? msePen = props.TryGetProperty("mousePenalty", out var mpEl) && mpEl.ValueKind == JsonValueKind.Number ? mpEl.GetDouble() : null;
+                double? ergPen = props.TryGetProperty("weaponErgonomicPenalty", out var epEl) && epEl.ValueKind == JsonValueKind.Number ? epEl.GetDouble() : null;
+                bool hasPlateColliders = props.TryGetProperty("armorPlateColliders", out var colEl) && colEl.ValueKind == JsonValueKind.Array && colEl.GetArrayLength() > 0;
+
+                rawItems.Add((id, parent, fallbackName, prefabPath, usePrefabPath, weight, width, height, stackMax, projCount, aCls, aDur, aMat, blunt, spdPen, msePen, ergPen, hasPlateColliders));
+
                 if (aCls > 0 || aDur > 0 || !string.IsNullOrEmpty(aMat))
                     armorStats[id] = (aCls, aDur, aMat);
 
@@ -342,19 +367,22 @@ public sealed class OfflineCatalog
         }
         _lockedInsertsByItem = resolvedInserts;
 
-        string Classify(string parentId)
+        string Classify(string parentId, bool hasPlateColliders)
         {
             var cur = parentId;
             for (int depth = 0; depth < 12 && !string.IsNullOrEmpty(cur); depth++)
             {
+                // Internal locked soft-armor liners are auto-cloned via parent armor/helmet, not standalone picker items
+                if (cur == NodeBuiltInInserts) return "other";
+                if (cur == NodeArmorPlate || cur == NodeArmorPlateLegacy)
+                    return hasPlateColliders ? "armor_plates" : "other";
                 if (cur == NodeDrink) return "drinks";
                 if (cur == NodeFood) return "food";
                 if (cur == NodeFoodDrink) return "food";
                 if (cur == NodeMeds) return "medical";
                 if (cur == NodeMod) return "weapon_mods";
                 if (cur == NodeAmmo) return "ammo";
-                if (cur == NodeArmor || cur == NodeHeadwear || cur == NodeFaceCover ||
-                    cur == NodeArmorPlate || cur == NodeArmorPlate2 || cur == NodeBuiltInInserts) return "armor";
+                if (cur == NodeArmor || cur == NodeHeadwear || cur == NodeFaceCover) return "armor";
                 if (cur == NodeSimpleContainer || cur == NodeMobContainer || cur == NodeLockableContainer ||
                     cur == NodeBackpack || cur == NodeVest) return "containers";
                 if (!parentOf.TryGetValue(cur, out cur!)) break;
@@ -365,15 +393,20 @@ public sealed class OfflineCatalog
         var list = new List<OfflineVanillaItem>(rawItems.Count);
         var dict = new Dictionary<string, OfflineVanillaItem>(rawItems.Count, StringComparer.OrdinalIgnoreCase);
 
-        foreach (var (id, parent, fallback, prefab, usePrefab, weight, width, height, stackMax, projCount) in rawItems)
+        foreach (var (id, parent, fallback, prefab, usePrefab, weight, width, height, stackMax, projCount, aCls, aDur, aMat, blunt, spdPen, msePen, ergPen, hasPlateColliders) in rawItems)
         {
             var nameCh = Lookup(chMap, enMap, $"{id} Name") ?? fallback;
             var nameEn = Lookup(enMap, chMap, $"{id} Name") ?? fallback;
             var shortCh = Lookup(chMap, enMap, $"{id} ShortName") ?? nameCh;
             var shortEn = Lookup(enMap, chMap, $"{id} ShortName") ?? nameEn;
-            var group = Classify(parent);
+            var group = Classify(parent, hasPlateColliders);
 
-            var entry = new OfflineVanillaItem(id, nameCh, nameEn, shortCh, shortEn, parent, group, prefab, usePrefab, weight, width, height, stackMax, projCount);
+            var entry = new OfflineVanillaItem(
+                id, nameCh, nameEn, shortCh, shortEn, parent, group, prefab, usePrefab,
+                weight, width, height, stackMax, projCount,
+                aCls > 0 ? aCls : null,
+                aDur > 0 ? aDur : null,
+                aMat, blunt, spdPen, msePen, ergPen);
             list.Add(entry);
             dict[id] = entry;
         }

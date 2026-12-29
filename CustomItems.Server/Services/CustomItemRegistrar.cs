@@ -280,6 +280,9 @@ public sealed class CustomItemRegistrar : IOnLoad
         }
     }
 
+    private static string NormalizeArmorMaterialName(string raw) =>
+        raw.Trim().Equals("ArmouredSteel", StringComparison.OrdinalIgnoreCase) ? "ArmoredSteel" : raw.Trim();
+
     private void ApplyArmorOverrides(CustomItemDefinition def, TemplateItemProperties props)
     {
         var cfg = def.Properties;
@@ -287,8 +290,10 @@ public sealed class CustomItemRegistrar : IOnLoad
         if (cfg.ArmorClass.HasValue)
             props.ArmorClass = cfg.ArmorClass.Value;
         if (!string.IsNullOrWhiteSpace(cfg.ArmorMaterial) &&
-            Enum.TryParse<ArmorMaterial>(cfg.ArmorMaterial, ignoreCase: true, out var mat))
+            Enum.TryParse<ArmorMaterial>(NormalizeArmorMaterialName(cfg.ArmorMaterial), ignoreCase: true, out var mat))
             props.ArmorMaterial = mat;
+        if (cfg.BluntThroughput.HasValue)
+            props.BluntThroughput = cfg.BluntThroughput.Value;
         if (cfg.SpeedPenaltyPercent.HasValue)
             props.SpeedPenaltyPercent = cfg.SpeedPenaltyPercent.Value;
         if (cfg.MousePenalty.HasValue)
@@ -376,7 +381,7 @@ public sealed class CustomItemRegistrar : IOnLoad
                     insertOverrides.Durability = effDur.Value;
                 }
                 if (!string.IsNullOrWhiteSpace(effMat) &&
-                    Enum.TryParse<ArmorMaterial>(effMat, ignoreCase: true, out var insMat))
+                    Enum.TryParse<ArmorMaterial>(NormalizeArmorMaterialName(effMat), ignoreCase: true, out var insMat))
                 {
                     insertOverrides.ArmorMaterial = insMat;
                 }

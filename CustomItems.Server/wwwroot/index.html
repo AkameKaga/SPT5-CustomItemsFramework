@@ -287,6 +287,8 @@ textarea { resize: vertical; min-height: 64px; font-family: inherit; }
                 <option value="food_bottle">food_bottle</option>
                 <option value="food_tin_can">food_tin_can</option>
                 <option value="food_soft">food_soft</option>
+                <option value="gear_armor">gear_armor (护甲/防弹插板)</option>
+                <option value="ammo_singleround">ammo_singleround (子弹)</option>
                 <option value="generic">generic</option>
               </select>
             </div>
@@ -301,7 +303,7 @@ textarea { resize: vertical; min-height: 64px; font-family: inherit; }
             <div class="field"><label>单次治疗量 (hpResourceRate)</label><input type="number" id="p_hpRate" placeholder="急救包单次最大回血" /></div>
             <div class="field"><label>食物/饮料使用时间 (秒)</label><input type="number" step="0.1" id="p_foodUseTime" placeholder="留空继承原版" /></div>
             <div class="field"><label>食物/饮料最大资源量 (MaxResource)</label><input type="number" id="p_maxResource" placeholder="如矿泉水=60" /></div>
-            <div class="field"><label>通用耐久上限 (MaxDurability)</label><input type="number" id="p_maxDurability" placeholder="留空继承原版" /></div>
+            <div class="field"><label>通用耐久上限 (MaxDurability)</label><input type="number" id="p_maxDurability" placeholder="留空继承原版" oninput="const el=document.getElementById('p_armorDur');if(el)el.value=this.value;" /></div>
           </div>
         </div>
 
@@ -320,6 +322,37 @@ textarea { resize: vertical; min-height: 64px; font-family: inherit; }
             <div class="field"><label>精度修正 (AmmoAccr)</label><input type="number" step="0.1" id="p_ammoAccr" placeholder="留空继承原版" /></div>
             <div class="field"><label>轻出血概率增量 (0~1)</label><input type="number" step="0.01" id="p_lbleed" placeholder="留空继承原版" /></div>
             <div class="field"><label>重出血概率增量 (0~1)</label><input type="number" step="0.01" id="p_hbleed" placeholder="留空继承原版" /></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>可拆装防弹插板 / 头盔 / 护甲专属属性（留空则继承克隆源；插板自动兼容全部同规格护甲与胸挂）</h3>
+          <div class="grid3" style="margin-bottom:10px">
+            <div class="field"><label>插板 / 本体防弹等级 (0 ~ 10)</label><input type="number" min="0" max="10" id="p_armorClass" placeholder="如 4 / 6 / 10，留空继承原版" /></div>
+            <div class="field"><label>插板 / 本体最大耐久 (MaxDurability)</label><input type="number" min="1" id="p_armorDur" placeholder="如 45 / 80，留空继承原版" oninput="document.getElementById('p_maxDurability').value=this.value;" /></div>
+            <div class="field"><label>防弹材质 (ArmorMaterial)</label>
+              <select id="p_armorMaterial">
+                <option value="">（继承原版材质）</option>
+                <option value="UHMWPE">超高分子聚乙烯 (UHMWPE)</option>
+                <option value="Ceramic">陶瓷 (Ceramic)</option>
+                <option value="Titan">钛合金 (Titan)</option>
+                <option value="Combined">复合材料 (Combined)</option>
+                <option value="Aramid">芳纶 (Aramid)</option>
+                <option value="ArmoredSteel">装甲钢 (ArmoredSteel)</option>
+                <option value="Aluminium">铝合金 (Aluminium)</option>
+                <option value="Glass">防弹玻璃 (Glass)</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid3">
+            <div class="field"><label>钝伤穿透系数 (0~1，越小钝伤越低)</label><input type="number" step="0.01" min="0" max="1" id="p_bluntThroughput" placeholder="如 0.26 或 0.05，留空继承原版" /></div>
+            <div class="field"><label>移速惩罚% (如 -1)</label><input type="number" step="0.5" id="p_speedPenalty" placeholder="留空继承原版" /></div>
+            <div class="field"><label>转向 / 人机惩罚 (Mouse / Ergo)</label>
+              <div class="inline">
+                <input type="number" step="0.5" id="p_mousePenalty" placeholder="转向%" />
+                <input type="number" step="0.5" id="p_ergoPenalty" placeholder="人机" />
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -712,6 +745,14 @@ function bindForm() {
   document.getElementById('p_ammoAccr').value = p.ammoAccuracy ?? '';
   document.getElementById('p_lbleed').value = p.lightBleedingDelta ?? '';
   document.getElementById('p_hbleed').value = p.heavyBleedingDelta ?? '';
+  document.getElementById('p_armorClass').value = p.armorClass ?? '';
+  document.getElementById('p_armorDur').value = p.maxDurability ?? '';
+  const normMat = (p.armorMaterial || '').toLowerCase() === 'armouredsteel' ? 'ArmoredSteel' : (p.armorMaterial || '');
+  document.getElementById('p_armorMaterial').value = normMat;
+  document.getElementById('p_bluntThroughput').value = p.bluntThroughput ?? '';
+  document.getElementById('p_speedPenalty').value = p.speedPenaltyPercent ?? '';
+  document.getElementById('p_mousePenalty').value = p.mousePenalty ?? '';
+  document.getElementById('p_ergoPenalty').value = p.weaponErgonomicPenalty ?? '';
 
   const e = c.effects || {};
   document.getElementById('e_override').checked = !!e.overrideEffects;
@@ -1017,7 +1058,13 @@ function collectForm() {
     ammoRecoil: numOrNull('p_ammoRec'),
     ammoAccuracy: numOrNull('p_ammoAccr'),
     lightBleedingDelta: numOrNull('p_lbleed'),
-    heavyBleedingDelta: numOrNull('p_hbleed')
+    heavyBleedingDelta: numOrNull('p_hbleed'),
+    armorClass: intOrNull('p_armorClass'),
+    armorMaterial: document.getElementById('p_armorMaterial').value,
+    bluntThroughput: numOrNull('p_bluntThroughput'),
+    speedPenaltyPercent: numOrNull('p_speedPenalty'),
+    mousePenalty: numOrNull('p_mousePenalty'),
+    weaponErgonomicPenalty: numOrNull('p_ergoPenalty')
   };
   c.effects.overrideEffects = document.getElementById('e_override').checked;
   c.effects.energyDelta = numOrNull('e_energy');

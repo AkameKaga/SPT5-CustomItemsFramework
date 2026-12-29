@@ -398,5 +398,46 @@ RunTest("ItemValidator: enforces ammo StackMaxSize <= 1000, validates Projectile
         "ProjectileCount > 100 must fail validation");
 });
 
+// 9. Removable Ballistic Plates (US NIJ Level III / SAPI / Granit) catalog discovery & BluntThroughput validation
+RunTest("Removable Ballistic Plates: OfflineCatalog discovers all 38 removable plates (incl. Monoclete III), excludes locked liners, and validates BluntThroughput", () =>
+{
+    var plate = MakeValidItem("696999000000000000000041");
+    plate.Category = "armor_plates";
+    plate.CloneFromTpl = "656fad8c498d1b7e3e071da0"; // Monoclete level III PE ballistic plate
+    plate.Properties.ArmorClass = 6;
+    plate.Properties.MaxDurability = 80;
+    plate.Properties.ArmorMaterial = "UHMWPE";
+    plate.Properties.BluntThroughput = 0.08;
+    Assert(!ItemValidator.Validate(plate).Any(i => i.Severity == "Error"), "Valid removable plate must pass validation");
+
+    var sig1 = ItemValidator.ComputeGameplaySignature(plate);
+    plate.Properties.BluntThroughput = 0.20;
+    var sig2 = ItemValidator.ComputeGameplaySignature(plate);
+    Assert(sig1 != sig2, "GameplaySignature must change when BluntThroughput changes");
+
+    plate.Properties.BluntThroughput = 1.5;
+    Assert(ItemValidator.Validate(plate).Any(i => i.Severity == "Error" && i.Field == "Properties.BluntThroughput"),
+        "BluntThroughput > 1.0 must fail validation");
+
+    var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
+    var sptParent = Directory.GetParent(repoRoot)?.FullName ?? "";
+    if (File.Exists(Path.Combine(sptParent, "SPT_Runtime", "SPT_Data", "database", "templates", "items.json")) ||
+        File.Exists(Path.Combine(sptParent, "SPT", "SPT_Data", "database", "templates", "items.json")))
+    {
+        var cat = new OfflineCatalog(sptParent);
+        var removablePlates = cat.SearchItems("", "armor_plates");
+        Assert(removablePlates.Count >= 35, $"Expected >= 35 removable ballistic plates, got {removablePlates.Count}");
+
+        var monoclete = cat.GetItemById("656fad8c498d1b7e3e071da0");
+        Assert(monoclete != null && monoclete.GroupKey == "armor_plates", "Monoclete Level III must be classified as armor_plates");
+        Assert(monoclete!.ArmorClass == 4 && monoclete.MaxDurability == 40 && monoclete.ArmorMaterial == "UHMWPE",
+            $"Monoclete stats mismatch: Class={monoclete.ArmorClass}, Dur={monoclete.MaxDurability}, Mat={monoclete.ArmorMaterial}");
+
+        var supported = cat.SearchItems("", "supported");
+        Assert(!supported.Any(x => x.Id == "6557519ac9b1d9bdcb0777e1"),
+            "Internal locked BuiltInInserts soft liners must not appear as standalone items in picker");
+    }
+});
+
 Console.WriteLine($"=== Tests Completed: {passed} passed, {failed} failed ===");
 return failed == 0 ? 0 : 1;

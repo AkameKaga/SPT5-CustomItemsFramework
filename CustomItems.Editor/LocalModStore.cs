@@ -56,7 +56,7 @@ public sealed class LocalModStore
     {
         Directory.CreateDirectory(ConfigDir);
         Directory.CreateDirectory(ItemsDir);
-        foreach (var cat in new[] { "medical", "surgery", "injectors", "drugs", "food", "drinks", "weapon_mods", "ammo", "containers", "armor", "tactical", "other" })
+        foreach (var cat in new[] { "medical", "surgery", "injectors", "drugs", "food", "drinks", "weapon_mods", "ammo", "containers", "armor_plates", "armor", "tactical", "other" })
             Directory.CreateDirectory(Path.Combine(ItemsDir, cat));
         foreach (var sub in new[] { "icons", "audio", "models", "textures", "trader" })
             Directory.CreateDirectory(Path.Combine(AssetsDir, sub));

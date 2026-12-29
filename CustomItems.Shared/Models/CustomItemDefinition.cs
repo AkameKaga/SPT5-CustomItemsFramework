@@ -163,10 +163,12 @@ public sealed class ItemPropertiesConfig
     public bool ContainerAllowNesting { get; set; } = false;
 
     // 护甲 / 头盔 / 防弹插板专属属性 (Armor / Helmets / Face Covers / Plates)
-    /// <summary>护甲等级 (0-10)；null 表示沿用克隆源</summary>
+    /// <summary>护甲或插板防弹等级 (0-10)；null 表示沿用克隆源</summary>
     public int? ArmorClass { get; set; }
-    /// <summary>防弹材质 (Aramid / UHMWPE / Combined / Titan / Aluminium / Ceramic / ArmouredSteel / Glass)</summary>
+    /// <summary>防弹材质 (Aramid / UHMWPE / Combined / Titan / Aluminium / Ceramic / ArmoredSteel / Glass)</summary>
     public string ArmorMaterial { get; set; } = string.Empty;
+    /// <summary>钝伤穿透系数 (BluntThroughput, 0.0 - 1.0，越小未击穿时受到的钝伤越低)；null 表示沿用克隆源</summary>
+    public double? BluntThroughput { get; set; }
     /// <summary>移速惩罚% (speedPenaltyPercent，如 -2)</summary>
     public double? SpeedPenaltyPercent { get; set; }
     /// <summary>转向速度惩罚% (mousePenalty，如 -4)</summary>

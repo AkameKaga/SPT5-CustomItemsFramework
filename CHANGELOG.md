@@ -3,6 +3,9 @@
 ## [1.1.4] - Unreleased (Branch: `fix/comprehensive-audit`)
 
 ### New Features (v1.1.4)
+- **Removable Ballistic Plates Support (`armor_plates` — US NIJ Level III/IV SAPI, ESAPI, ESBI Side, RU Granit/Korund)**:
+  - Fixed `OfflineCatalog.NodeArmorPlate` (`644120aa86ffbe10ee032b6f`) and JSON string `armorClass` parsing so all 38 vanilla removable ballistic plates (e.g., `Monoclete三级PE防弹插板`, `SAPI III+`, `ESAPI IV`, `Cult Termite`, `GAC`, `Granit 4RS`) are visible in the Desktop Maker picker under a dedicated **可拆装防弹插板** category & filter (while hiding non-standalone locked soft liners from the picker).
+  - Fixed `"ArmouredSteel"` -> `"ArmoredSteel"` enum mismatch (with backward compatibility for existing configs), added `BluntThroughput` (`0.0 ~ 1.0` blunt damage coefficient) and synchronized `MaxDurability` directly inside the Armor/Plate card in both Desktop Maker and Web UI, and auto-populated real vanilla plate stats on selection. Custom removable plates automatically inject slot compatibility into all 70+ matching vanilla, custom, and third-party mod plate carriers.
 - **Ammo Stack Size (Up to 1000) & Shotgun Projectile / Pellet Count (`ProjectileCount`)**:
   - Added dedicated `Ammo Stack Size (1 ~ 1000)` (`StackMaxSize` capped and validated at `<= 1000` for ammo, with server-side `StackMinRandom` / `StackMaxRandom` safety clamping) and `Projectiles / Pellets per Shot` (`ProjectileCount` `1 ~ 100`, automatically synchronizing `ProjectileCount`, `BuckshotBullets`, and non-grenade `AmmoType` `"buckshot"` / `"bullet"`) across `CustomItems.Shared`, `CustomItems.Server`, Desktop Maker (`CustomItems.Editor`), and Web UI (`wwwroot/index.html`).
   - Picking a vanilla clone template in Desktop Maker now automatically pre-fills the vanilla item's true `Weight`, `Width`, `Height`, and `StackMaxSize` (preventing cloned ammo from defaulting to surgery-kit `0.4 kg` weight or `1` stack size).
