@@ -260,8 +260,16 @@ public partial class MainWindow : Window
     private string _originalItemId = string.Empty;
     private string _savedSnapshotJson = string.Empty;
     private bool _isNew;
+    private bool _userEdited;
+    private bool _suppressDirtyTracking;
     private bool _suppressSlotEvents;
     private bool _suppressListSelect;
+
+    private void MarkUserEdited()
+    {
+        if (!_suppressDirtyTracking && _current != null)
+            _userEdited = true;
+    }
 
     private string _selectedCloneTpl = "5d02778e86f774203e7dedbe";
     private string _selectedVisualRefTpl = string.Empty;
@@ -301,6 +309,19 @@ public partial class MainWindow : Window
             BuildArmorZoneCheckboxes();
             ApplyLocalizationToAll();
 
+            // Track genuine user edits via bubbling routed events (ignores TabControl tab switches & programmatic loads)
+            MainTabs.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,
+                new TextChangedEventHandler((_, _) => MarkUserEdited()));
+            MainTabs.AddHandler(System.Windows.Controls.Primitives.ToggleButton.CheckedEvent,
+                new RoutedEventHandler((_, _) => MarkUserEdited()));
+            MainTabs.AddHandler(System.Windows.Controls.Primitives.ToggleButton.UncheckedEvent,
+                new RoutedEventHandler((_, _) => MarkUserEdited()));
+            MainTabs.AddHandler(System.Windows.Controls.Primitives.Selector.SelectionChangedEvent,
+                new SelectionChangedEventHandler((_, e) =>
+                {
+                    if (e.OriginalSource is ComboBox) MarkUserEdited();
+                }));
+
             var tg = new Transform3DGroup();
             tg.Children.Add(new RotateTransform3D(_rotY));
             tg.Children.Add(new RotateTransform3D(_rotX));
@@ -325,17 +346,26 @@ public partial class MainWindow : Window
             Dispatcher.Invoke(() =>
             {
                 bool wasClean = !HasUnsavedChanges();
-                var prevStimBuffText = CmbStimBuffGroup.Text;
-                _traders = _catalog.GetTraders();
-                CmbStimBuffGroup.ItemsSource = _catalog.GetBuffs();
-                CmbStimBuffGroup.Text = prevStimBuffText;
-                if (_current != null)
+                _suppressDirtyTracking = true;
+                try
                 {
-                    RefreshCloneAndAnimCards();
-                    RebuildTraderOffersPanel();
-                    RebuildCustomBuffsPanel();
-                    if (wasClean) CaptureSavedSnapshot();
+                    var prevStimBuffText = CmbStimBuffGroup.Text;
+                    _traders = _catalog.GetTraders();
+                    CmbStimBuffGroup.ItemsSource = _catalog.GetBuffs();
+                    CmbStimBuffGroup.Text = prevStimBuffText;
+                    if (_current != null)
+                    {
+                        RefreshCloneAndAnimCards();
+                        RebuildTraderOffersPanel();
+                        RebuildCustomBuffsPanel();
+                        if (wasClean)
+                        {
+                            CaptureSavedSnapshot();
+                            _userEdited = false;
+                        }
+                    }
                 }
+                finally { _suppressDirtyTracking = false; }
 
                 if (_catalog.TotalItemCount == 0 || !string.IsNullOrEmpty(_catalog.LastError) || _store.LastLoadErrors.Count > 0)
                 {
@@ -542,22 +572,32 @@ public partial class MainWindow : Window
 
     private void ReloadAll()
     {
-        _categories = _store.LoadCategories();
-        _allItems = _store.LoadAllItems();
-        if (_traders.Count == 0)
-            _traders = new List<OfflineTrader> { new("696900000000000000000001", "AkameKaga (独立商人)") };
+        _suppressDirtyTracking = true;
+        try
+        {
+            _categories = _store.LoadCategories();
+            _allItems = _store.LoadAllItems();
+            if (_traders.Count == 0)
+                _traders = new List<OfflineTrader> { new("696900000000000000000001", "AkameKaga (独立商人)") };
 
-        var filterList = new List<string> { _loc.T("all_items") };
-        filterList.AddRange(_categories.Select(CategoryLabel));
-        int prevFilter = CategoryFilterBox.SelectedIndex;
-        CategoryFilterBox.ItemsSource = filterList;
-        CategoryFilterBox.SelectedIndex = prevFilter >= 0 && prevFilter < filterList.Count ? prevFilter : 0;
+            var filterList = new List<string> { _loc.T("all_items") };
+            filterList.AddRange(_categories.Select(CategoryLabel));
+            int prevFilter = CategoryFilterBox.SelectedIndex;
+            CategoryFilterBox.ItemsSource = filterList;
+            CategoryFilterBox.SelectedIndex = prevFilter >= 0 && prevFilter < filterList.Count ? prevFilter : 0;
 
-        CmbCategory.ItemsSource = _categories.Select(CategoryLabel).ToList();
-        RefreshAssetDropdowns();
-        RefreshItemList();
+            CmbCategory.ItemsSource = _categories.Select(CategoryLabel).ToList();
+            if (_current != null)
+            {
+                int catIdx = _categories.FindIndex(x => x.Key.Equals(_current.Category, StringComparison.OrdinalIgnoreCase));
+                if (catIdx >= 0) CmbCategory.SelectedIndex = catIdx;
+            }
+            RefreshAssetDropdowns();
+            RefreshItemList();
 
-        HeaderStatusText.Text = string.Format(_loc.T("status_loaded"), _allItems.Count);
+            HeaderStatusText.Text = string.Format(_loc.T("status_loaded"), _allItems.Count);
+        }
+        finally { _suppressDirtyTracking = false; }
     }
 
     private void RefreshAssetDropdowns()
@@ -674,7 +714,7 @@ public partial class MainWindow : Window
 
     private bool HasUnsavedChanges()
     {
-        if (_current == null) return false;
+        if (_current == null || !_userEdited) return false;
         if (_isNew) return true;
         var clone = CloneJson(_current);
         var savedCur = _current;
@@ -723,6 +763,19 @@ public partial class MainWindow : Window
     }
 
     private void BindCurrentToForm()
+    {
+        if (_current == null) return;
+        _suppressDirtyTracking = true;
+        try
+        {
+            BindCurrentToFormCore();
+            CaptureSavedSnapshot();
+            _userEdited = false;
+        }
+        finally { _suppressDirtyTracking = false; }
+    }
+
+    private void BindCurrentToFormCore()
     {
         if (_current == null) return;
         var c = _current;
@@ -859,7 +912,6 @@ public partial class MainWindow : Window
             chk.IsChecked = selectedMaps.Contains(mapKey);
 
         RebuildTraderOffersPanel();
-        CaptureSavedSnapshot();
     }
 
     private void RefreshCloneAndAnimCards()
@@ -1200,14 +1252,21 @@ public partial class MainWindow : Window
 
     private void ApplyLanguage()
     {
-        ApplyLocalizationToAll();
-        InitStaticDropdowns();
-        BuildDamageEffectRows();
-        BuildMapCheckboxes();
-        BuildContainerCategoryCheckboxes();
-        BuildArmorZoneCheckboxes();
-        ReloadAll();
-        if (_current != null) BindCurrentToForm();
+        bool wasEdited = _userEdited;
+        _suppressDirtyTracking = true;
+        try
+        {
+            ApplyLocalizationToAll();
+            InitStaticDropdowns();
+            BuildDamageEffectRows();
+            BuildMapCheckboxes();
+            BuildContainerCategoryCheckboxes();
+            BuildArmorZoneCheckboxes();
+            ReloadAll();
+            if (_current != null) BindCurrentToForm();
+            _userEdited = wasEdited;
+        }
+        finally { _suppressDirtyTracking = false; }
     }
 
     private ModelSlotConfig? GetSelectedModelSlot()
@@ -1769,6 +1828,7 @@ public partial class MainWindow : Window
         _isNew = false;
         _originalItemId = _current.Id;
         CaptureSavedSnapshot();
+        _userEdited = false;
         ReloadAll();
         var warns = issues.Where(i => i.Severity == "Warning").ToList();
         SetToast(warns.Count > 0 ? $"已保存（有 {warns.Count} 条警告：{warns[0].Message}）" : "已保存并自动备份！重启 SPT.Server.exe 后生效。", false);
@@ -1797,6 +1857,7 @@ public partial class MainWindow : Window
         _store.DeleteItem(_current.Id);
         _current = null;
         _savedSnapshotJson = string.Empty;
+        _userEdited = false;
         ReloadAll();
         SetToast("已删除物品（原配置已备份至 backups/ 目录）。", false);
     }
@@ -2026,6 +2087,7 @@ public partial class MainWindow : Window
         {
             _selectedVisualRefTpl = dlg.SelectedItem.Id;
             RefreshCloneAndAnimCards();
+            MarkUserEdited();
         }
     }
 
@@ -2033,6 +2095,7 @@ public partial class MainWindow : Window
     {
         _selectedVisualRefTpl = string.Empty;
         RefreshCloneAndAnimCards();
+        MarkUserEdited();
     }
 
     private void AddExtraCompatMuzzle_Click(object sender, RoutedEventArgs e)
@@ -2050,6 +2113,7 @@ public partial class MainWindow : Window
             {
                 _current.Properties.ExtraCompatibleTpls.Add(id);
                 RebuildExtraCompatMuzzlesPanel();
+                MarkUserEdited();
             }
         }
     }
@@ -2061,6 +2125,7 @@ public partial class MainWindow : Window
         {
             _selectedAnimRefTpl = dlg.SelectedItem.Id;
             RefreshCloneAndAnimCards();
+            MarkUserEdited();
         }
     }
 
@@ -2068,6 +2133,7 @@ public partial class MainWindow : Window
     {
         _selectedAnimRefTpl = string.Empty;
         RefreshCloneAndAnimCards();
+        MarkUserEdited();
     }
 
     private void BrowseModel_Click(object sender, RoutedEventArgs e)
@@ -2115,9 +2181,9 @@ public partial class MainWindow : Window
         SetToast($"已新增分类: {name}", false);
     }
 
-    private void AddCustomBuff_Click(object sender, RoutedEventArgs e) { if (_current == null) return; _current.Effects.CustomBuffs.Add(new CustomStimBuffEntry()); RebuildCustomBuffsPanel(); }
-    private void AddAudioClip_Click(object sender, RoutedEventArgs e) { if (_current == null) return; _current.Audio.Clips.Add(new AudioStageClip()); RebuildAudioClipsPanel(); }
-    private void AddTraderOffer_Click(object sender, RoutedEventArgs e) { if (_current == null) return; _current.Acquisition.TraderOffers.Add(new TraderOfferConfig { TraderId = "696900000000000000000001" }); RebuildTraderOffersPanel(); }
+    private void AddCustomBuff_Click(object sender, RoutedEventArgs e) { if (_current == null) return; _current.Effects.CustomBuffs.Add(new CustomStimBuffEntry()); RebuildCustomBuffsPanel(); MarkUserEdited(); }
+    private void AddAudioClip_Click(object sender, RoutedEventArgs e) { if (_current == null) return; _current.Audio.Clips.Add(new AudioStageClip()); RebuildAudioClipsPanel(); MarkUserEdited(); }
+    private void AddTraderOffer_Click(object sender, RoutedEventArgs e) { if (_current == null) return; _current.Acquisition.TraderOffers.Add(new TraderOfferConfig { TraderId = "696900000000000000000001" }); RebuildTraderOffersPanel(); MarkUserEdited(); }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => RefreshItemList();
     private void CategoryFilterBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => RefreshItemList();
