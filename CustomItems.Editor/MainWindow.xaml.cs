@@ -309,17 +309,31 @@ public partial class MainWindow : Window
             BuildArmorZoneCheckboxes();
             ApplyLocalizationToAll();
 
-            // Track genuine user edits via bubbling routed events (ignores TabControl tab switches & programmatic loads)
+            // Track ONLY genuine user interactions (must be visible AND have keyboard focus or mouse over;
+            // prevents WPF async TabItem / PART_EditableTextBox template initialization from tripping dirty state!)
+            bool IsRealUserInput(object src) =>
+                src is UIElement el && el.IsVisible && (el.IsKeyboardFocusWithin || el.IsMouseOver);
+
             MainTabs.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,
-                new TextChangedEventHandler((_, _) => MarkUserEdited()));
+                new TextChangedEventHandler((_, e) =>
+                {
+                    if (IsRealUserInput(e.OriginalSource)) MarkUserEdited();
+                }));
             MainTabs.AddHandler(System.Windows.Controls.Primitives.ToggleButton.CheckedEvent,
-                new RoutedEventHandler((_, _) => MarkUserEdited()));
+                new RoutedEventHandler((_, e) =>
+                {
+                    if (IsRealUserInput(e.OriginalSource)) MarkUserEdited();
+                }));
             MainTabs.AddHandler(System.Windows.Controls.Primitives.ToggleButton.UncheckedEvent,
-                new RoutedEventHandler((_, _) => MarkUserEdited()));
+                new RoutedEventHandler((_, e) =>
+                {
+                    if (IsRealUserInput(e.OriginalSource)) MarkUserEdited();
+                }));
             MainTabs.AddHandler(System.Windows.Controls.Primitives.Selector.SelectionChangedEvent,
                 new SelectionChangedEventHandler((_, e) =>
                 {
-                    if (e.OriginalSource is ComboBox) MarkUserEdited();
+                    if (e.OriginalSource is ComboBox cb && (cb.IsDropDownOpen || IsRealUserInput(cb)))
+                        MarkUserEdited();
                 }));
 
             var tg = new Transform3DGroup();
@@ -715,7 +729,6 @@ public partial class MainWindow : Window
     private bool HasUnsavedChanges()
     {
         if (_current == null || !_userEdited) return false;
-        if (_isNew) return true;
         var clone = CloneJson(_current);
         var savedCur = _current;
         try
