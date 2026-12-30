@@ -465,28 +465,6 @@
                                     <TextBlock Tag="loc:sec_vanilla_anim" Style="{StaticResource SectionTitle}"/>
                                     <TextBlock Tag="loc:lbl_vanilla_anim_desc" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12"/>
 
-                                    <Border x:Name="BoxVisualRefCard" Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="64"/>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Width="56" Height="56" CornerRadius="6" Background="#0A0D12" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1">
-                                                <Image x:Name="ImgVisualRefIcon" Stretch="Uniform" Margin="3"/>
-                                            </Border>
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0">
-                                                <TextBlock Tag="loc:lbl_visual_cur" Foreground="{StaticResource MutedBrush}" FontSize="11.5" TextWrapping="Wrap"/>
-                                                <TextBlock x:Name="TxtVisualRefName" Text="" FontWeight="SemiBold" FontSize="14" Margin="0,3,0,0"/>
-                                                <TextBlock x:Name="TxtVisualRefSub" Text="" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,2,0,0"/>
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Button Tag="loc:btn_reset_default" Click="ClearVisualRef_Click" Margin="0,0,6,0"/>
-                                                <Button Tag="loc:btn_pick_visual" Style="{StaticResource PrimaryBtn}" Click="PickVisualRef_Click"/>
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
-
                                     <Border x:Name="BoxAnimRefCard" Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="8" Padding="12">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
@@ -555,6 +533,32 @@
                         <StackPanel MaxWidth="960" HorizontalAlignment="Left" Width="920">
                             <Border Background="#1E1A12" BorderBrush="#6E5220" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
                                 <TextBlock Tag="loc:banner_adv" Foreground="#E6C27A" FontSize="12" TextWrapping="Wrap"/>
+                            </Border>
+
+                            <Border x:Name="BoxVisualRefCard" Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Tag="loc:lbl_visual_cur" Style="{StaticResource SectionTitle}"/>
+                                    <Border Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="8" Padding="12">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="64"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="56" Height="56" CornerRadius="6" Background="#0A0D12" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1">
+                                                <Image x:Name="ImgVisualRefIcon" Stretch="Uniform" Margin="3"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                <TextBlock x:Name="TxtVisualRefName" Text="" FontWeight="SemiBold" FontSize="14"/>
+                                                <TextBlock x:Name="TxtVisualRefSub" Text="" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Tag="loc:btn_reset_default" Click="ClearVisualRef_Click" Margin="0,0,6,0"/>
+                                                <Button Tag="loc:btn_pick_visual" Style="{StaticResource PrimaryBtn}" Click="PickVisualRef_Click"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
                             </Border>
 
                             <Border Style="{StaticResource CardBorder}">
