@@ -465,7 +465,7 @@
                                     <TextBlock Tag="loc:sec_vanilla_anim" Style="{StaticResource SectionTitle}"/>
                                     <TextBlock Tag="loc:lbl_vanilla_anim_desc" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12"/>
 
-                                    <Border Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
+                                    <Border x:Name="BoxVisualRefCard" Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="64"/>
@@ -487,7 +487,7 @@
                                         </Grid>
                                     </Border>
 
-                                    <Border Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="8" Padding="12">
+                                    <Border x:Name="BoxAnimRefCard" Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="8" Padding="12">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="64"/>

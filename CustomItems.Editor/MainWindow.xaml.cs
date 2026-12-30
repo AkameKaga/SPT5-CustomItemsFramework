@@ -1050,9 +1050,21 @@ public partial class MainWindow : Window
         CardArmorProps.Visibility = isArmor ? Visibility.Visible : Visibility.Collapsed;
         BoxSoftArmorInserts.Visibility = isArmorPlate ? Visibility.Collapsed : Visibility.Visible;
 
-        // Effects tab is mainly for meds/food/drinks; keep visible for all but highlight appropriately
-        TabEffects.Visibility = (isWeaponMod || isAmmo || isContainer || isArmor) ? Visibility.Collapsed : Visibility.Visible;
+        // Effects tab is mainly for meds/food/drinks
+        bool isConsumable = isMed || isFood;
+        TabEffects.Visibility = isConsumable ? Visibility.Visible : Visibility.Collapsed;
         if (TabEffects.Visibility == Visibility.Collapsed && MainTabs.SelectedItem == TabEffects)
+            MainTabs.SelectedItem = TabProps;
+
+        // Tab D (Vanilla Model & Animation):
+        // - weapon_mods: show only Vanilla 3D Visual Model override (Prefab)
+        // - meds/food/drinks: show only Vanilla Use Animation reference (UsePrefab)
+        // - containers / ammo / armor / armor_plates: hide Tab D cleanly
+        bool showTabVanillaModel = isWeaponMod || isConsumable;
+        TabVanillaModel.Visibility = showTabVanillaModel ? Visibility.Visible : Visibility.Collapsed;
+        BoxVisualRefCard.Visibility = isWeaponMod ? Visibility.Visible : Visibility.Collapsed;
+        BoxAnimRefCard.Visibility = isConsumable ? Visibility.Visible : Visibility.Collapsed;
+        if (TabVanillaModel.Visibility == Visibility.Collapsed && MainTabs.SelectedItem == TabVanillaModel)
             MainTabs.SelectedItem = TabProps;
     }
 
