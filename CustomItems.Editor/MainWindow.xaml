@@ -112,6 +112,7 @@
                             <Button Tag="loc:btn_create" Style="{StaticResource PrimaryBtn}" Click="CreateNewItem_Click" Margin="0,0,5,5"/>
                             <Button Tag="loc:btn_duplicate" Click="DuplicateItem_Click" Margin="0,0,5,5"/>
                             <Button Tag="loc:btn_import" Click="ImportJson_Click" Margin="0,0,5,5"/>
+                            <Button Tag="loc:btn_import_tp_folder" Click="ImportThirdPartyFolder_Click" Margin="0,0,5,5"/>
                             <Button Tag="loc:btn_export_all" Click="ExportAll_Click" Margin="0,0,0,5"/>
                         </WrapPanel>
                         <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" Margin="0,0,0,8"/>

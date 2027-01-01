@@ -1886,25 +1886,58 @@ public partial class MainWindow : Window
 
     private void ImportJson_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog { Filter = "物品压缩包 / JSON (*.zip;*.json)|*.zip;*.json|压缩包 (*.zip)|*.zip|JSON 文件 (*.json)|*.json" };
+        var dlg = new OpenFileDialog
+        {
+            Multiselect = true,
+            Filter = _isEnglish
+                ? "Item Package / JSON (*.zip;*.json)|*.zip;*.json|ZIP Package (*.zip)|*.zip|JSON Files (*.json)|*.json"
+                : "物品压缩包 / 第三方或本框架 JSON (*.zip;*.json)|*.zip;*.json|压缩包 (*.zip)|*.zip|JSON 文件 (*.json)|*.json"
+        };
         if (dlg.ShowDialog() != true) return;
 
         try
         {
             var reserved = _catalog.GetAllVanillaItemIds();
-            if (dlg.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            var selectedFiles = dlg.FileNames ?? new[] { dlg.FileName };
+
+            if (selectedFiles.Length == 1 && selectedFiles[0].EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
-                var (itemsN, assetsN) = _store.ImportPackageZip(dlg.FileName, reserved);
+                var (itemsN, assetsN) = _store.ImportPackageZip(selectedFiles[0], reserved);
                 ReloadAll();
                 SetToast(_isEnglish
                     ? $"Imported ZIP package: {itemsN} item(s), {assetsN} asset file(s)."
                     : $"已安全校验并导入物品包：{itemsN} 个物品，{assetsN} 个资源文件（重启服务端生效）。", itemsN == 0 && assetsN == 0);
+                return;
+            }
+
+            var nativeFiles = new List<string>();
+            var thirdPartyFiles = new List<string>();
+            foreach (var f in selectedFiles)
+            {
+                if (f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                {
+                    _store.ImportPackageZip(f, reserved);
+                    continue;
+                }
+                var text = File.ReadAllText(f);
+                if (ThirdPartyItemImporter.IsThirdPartyItemJson(text))
+                    thirdPartyFiles.Add(f);
+                else
+                    nativeFiles.Add(f);
+            }
+
+            int nativeCount = 0;
+            foreach (var nf in nativeFiles)
+                nativeCount += _store.ImportItemsFromJson(File.ReadAllText(nf), reserved);
+
+            if (thirdPartyFiles.Count > 0)
+            {
+                RunThirdPartyImport(thirdPartyFiles, reserved, nativeCount);
             }
             else
             {
-                int n = _store.ImportItemsFromJson(File.ReadAllText(dlg.FileName), reserved);
                 ReloadAll();
-                SetToast(_isEnglish ? $"Imported {n} item(s)." : $"已导入 {n} 个物品配置。", n == 0);
+                SetToast(_isEnglish ? $"Imported {nativeCount} item(s)." : $"已导入 {nativeCount} 个物品配置。", nativeCount == 0);
             }
         }
         catch (Exception ex)
@@ -1912,6 +1945,103 @@ public partial class MainWindow : Window
             MessageBox.Show(ex.Message, _isEnglish ? "Import Failed" : "导入失败（原数据未受影响）", MessageBoxButton.OK, MessageBoxImage.Error);
             SetToast($"导入失败: {ex.Message}", true);
         }
+    }
+
+    private void ImportThirdPartyFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog
+        {
+            Title = _isEnglish
+                ? "Select Third-Party Mod Items Folder (e.g. db/items)"
+                : "选择第三方 Mod 物品配置目录（例如 tkf-SuperMod\\db\\items）"
+        };
+        if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.FolderName)) return;
+
+        try
+        {
+            var jsonFiles = Directory.EnumerateFiles(dlg.FolderName, "*.json", SearchOption.TopDirectoryOnly).ToList();
+            if (jsonFiles.Count == 0)
+            {
+                MessageBox.Show(
+                    _isEnglish ? "No .json files found in the selected folder." : "所选目录中没有找到任何 .json 文件。",
+                    _isEnglish ? "Import Third-Party Folder" : "导入第三方目录",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var reserved = _catalog.GetAllVanillaItemIds();
+            RunThirdPartyImport(jsonFiles, reserved, 0);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, _isEnglish ? "Import Failed" : "导入失败（原数据未受影响）", MessageBoxButton.OK, MessageBoxImage.Error);
+            SetToast($"导入失败: {ex.Message}", true);
+        }
+    }
+
+    private void RunThirdPartyImport(List<string> files, ISet<string> reserved, int extraNativeCount)
+    {
+        var importer = new ThirdPartyItemImporter(_catalog);
+        var (defs, summary) = importer.ConvertFiles(files, reserved, addToAkameKagaTrader: true);
+
+        int savedCount = 0;
+        var saveErrors = new List<string>(summary.Errors);
+        foreach (var def in defs)
+        {
+            var (ok, issues) = _store.SaveItem(def, isNew: false, reservedIds: reserved);
+            if (ok)
+            {
+                savedCount++;
+            }
+            else
+            {
+                var name = def.Locales.TryGetValue("ch", out var ch) && !string.IsNullOrWhiteSpace(ch.Name) ? ch.Name : def.Id;
+                var errTxt = string.Join("; ", issues.Where(i => i.Severity == "Error").Select(i => i.Message));
+                saveErrors.Add($"{name}: {errTxt}");
+            }
+        }
+
+        ReloadAll();
+
+        int total = savedCount + extraNativeCount;
+        SetToast(_isEnglish
+            ? $"Imported {total} third-party item(s) (listed on AkameKaga LL1). Restart SPT.Server to apply."
+            : $"已成功导入 {total} 个独立物品（默认挂至商人 AkameKaga 1 级出售，重启服务端生效）。", total == 0);
+
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine(_isEnglish
+            ? $"Scanned: {summary.TotalFilesScanned} file(s)\nImported: {savedCount} third-party item(s)"
+            : $"共扫描：{summary.TotalFilesScanned} 个 JSON 文件\n成功导入：{savedCount} 个独立物品（默认已挂到商人 AkameKaga 1 级按原价出售）");
+
+        if (summary.ImportedNames.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine(_isEnglish ? "Items:" : "导入物品清单：");
+            sb.AppendLine(string.Join("、", summary.ImportedNames.Take(25)));
+            if (summary.ImportedNames.Count > 25)
+                sb.AppendLine($"... (+{summary.ImportedNames.Count - 25})");
+        }
+
+        if (summary.Warnings.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine(_isEnglish ? $"Notes / Auto-mapped IDs ({summary.Warnings.Count}):" : $"自动兼容提示（{summary.Warnings.Count} 条）：");
+            foreach (var w in summary.Warnings.Take(8)) sb.AppendLine($"• {w}");
+            if (summary.Warnings.Count > 8) sb.AppendLine($"... (+{summary.Warnings.Count - 8})");
+        }
+
+        if (saveErrors.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine(_isEnglish ? $"Errors ({saveErrors.Count}):" : $"失败 / 跳过（{saveErrors.Count} 条）：");
+            foreach (var err in saveErrors.Take(8)) sb.AppendLine($"• {err}");
+        }
+
+        MessageBox.Show(
+            sb.ToString().TrimEnd(),
+            _isEnglish ? "Third-Party Import Complete" : "第三方物品导入完成",
+            MessageBoxButton.OK,
+            saveErrors.Count > 0 && savedCount == 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
     }
 
     private void ExportAll_Click(object sender, RoutedEventArgs e) => SaveExportZip(_store.LoadAllItems(), "CustomItems_All_Package.zip");
