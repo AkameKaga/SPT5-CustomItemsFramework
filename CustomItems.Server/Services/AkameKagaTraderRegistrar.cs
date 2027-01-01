@@ -146,10 +146,10 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
                 },
                 LoyaltyLevels = new List<TraderLoyaltyLevel>
                 {
-                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 10, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
-                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 10, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
-                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 10, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
-                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 10, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 }
+                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 500, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
+                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 500, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
+                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 500, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
+                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 500, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 }
                 }
             };
 
@@ -231,7 +231,7 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
                 });
             }
 
-            _logger.Success($"[CustomItems] 内置独立商人 {Nickname} 已注册（已开启维修服务与投保服务，100% 回保，并启用全地图投保/回保，共 {enabledMaps} 张地图）。");
+            _logger.Success($"[CustomItems] 内置独立商人 {Nickname} 已注册（已开启精修+稀有附魔服务与 100% 全图投保服务，共 {enabledMaps} 张地图）。");
         }
         catch (Exception ex)
         {
