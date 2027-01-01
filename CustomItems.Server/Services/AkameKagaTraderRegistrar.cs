@@ -112,8 +112,8 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
                 ProhibitedItemsSellModifier = 0,
                 Repair = new TraderRepair
                 {
-                    Availability = false,
-                    Quality = 0,
+                    Availability = true,
+                    Quality = 0.1,
                     Currency = "5449016a4bdc2d6f028b456f",
                     CurrencyCoefficient = 1.0,
                     ExcludedCategory = new List<MongoId>(),
@@ -146,10 +146,10 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
                 },
                 LoyaltyLevels = new List<TraderLoyaltyLevel>
                 {
-                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 0, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
-                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 0, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
-                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 0, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
-                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 0, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 }
+                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 10, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
+                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 10, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
+                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 10, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
+                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 10, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 }
                 }
             };
 
@@ -231,7 +231,7 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
                 });
             }
 
-            _logger.Success($"[CustomItems] 内置独立商人 {Nickname} 已注册（已开启投保服务，100% 回保，并启用全地图投保/回保，共 {enabledMaps} 张地图）。");
+            _logger.Success($"[CustomItems] 内置独立商人 {Nickname} 已注册（已开启维修服务与投保服务，100% 回保，并启用全地图投保/回保，共 {enabledMaps} 张地图）。");
         }
         catch (Exception ex)
         {
