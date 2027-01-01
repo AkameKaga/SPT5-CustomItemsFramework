@@ -92,7 +92,7 @@ public sealed class LocalizationManager
         WriteIfMissingOrUpdateKeys(Path.Combine(_localesDir, "en-US.json"), BuildEnglishDefaults());
     }
 
-    private const string BuiltinPackVersion = "1.1.5-import";
+    private const string BuiltinPackVersion = "1.1.5-dev2";
 
     private static void WriteIfMissingOrUpdateKeys(string path, Dictionary<string, string> defaults)
     {
@@ -153,7 +153,7 @@ public sealed class LocalizationManager
         ["btn_create"] = "+ 新建物品",
         ["btn_duplicate"] = "复制",
         ["btn_import"] = "导入",
-        ["btn_import_tp_folder"] = "导入第三方目录",
+        ["btn_import_tp_json"] = "导入第三方 JSON",
         ["btn_export_all"] = "导出全部",
         ["btn_add_cat"] = "+ 分类",
         ["btn_export_cur"] = "导出物品包 (.zip)",
@@ -312,7 +312,7 @@ public sealed class LocalizationManager
         ["btn_create"] = "+ New Item",
         ["btn_duplicate"] = "Duplicate",
         ["btn_import"] = "Import",
-        ["btn_import_tp_folder"] = "Import Folder",
+        ["btn_import_tp_json"] = "Import 3rd-Party JSON",
         ["btn_export_all"] = "Export All",
         ["btn_add_cat"] = "+ Cat",
         ["btn_export_cur"] = "Export Package (.zip)",

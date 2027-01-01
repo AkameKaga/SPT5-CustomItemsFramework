@@ -1947,27 +1947,26 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ImportThirdPartyFolder_Click(object sender, RoutedEventArgs e)
+    private void ImportThirdPartyJson_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFolderDialog
+        var dlg = new OpenFileDialog
         {
+            Multiselect = true,
             Title = _isEnglish
-                ? "Select Third-Party Mod Items Folder (e.g. db/items)"
-                : "选择第三方 Mod 物品配置目录（例如 tkf-SuperMod\\db\\items）"
+                ? "Select Third-Party Item JSON File(s)"
+                : "选择第三方物品 JSON 文件（支持单选或 Ctrl/Shift 多选）",
+            Filter = _isEnglish
+                ? "Third-Party Item JSON (*.json)|*.json|All Files (*.*)|*.*"
+                : "第三方物品 JSON (*.json)|*.json|所有文件 (*.*)|*.*"
         };
-        if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.FolderName)) return;
+        if (dlg.ShowDialog() != true) return;
 
         try
         {
-            var jsonFiles = Directory.EnumerateFiles(dlg.FolderName, "*.json", SearchOption.TopDirectoryOnly).ToList();
-            if (jsonFiles.Count == 0)
-            {
-                MessageBox.Show(
-                    _isEnglish ? "No .json files found in the selected folder." : "所选目录中没有找到任何 .json 文件。",
-                    _isEnglish ? "Import Third-Party Folder" : "导入第三方目录",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
+            var jsonFiles = (dlg.FileNames ?? new[] { dlg.FileName })
+                .Where(f => !string.IsNullOrWhiteSpace(f) && File.Exists(f))
+                .ToList();
+            if (jsonFiles.Count == 0) return;
 
             var reserved = _catalog.GetAllVanillaItemIds();
             RunThirdPartyImport(jsonFiles, reserved, 0);
