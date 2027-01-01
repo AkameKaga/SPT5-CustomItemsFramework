@@ -3,6 +3,7 @@ using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
 using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Config;
@@ -30,30 +31,42 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
     private const string AvatarUrlWithoutExt = "/files/trader/avatar/696900000000000000000001";
     private const string AvatarUrlWithExt = "/files/trader/avatar/696900000000000000000001.png";
 
+    private const string InsStartLocaleId = "696900000000000000000011";
+    private const string InsFoundLocaleId = "696900000000000000000012";
+    private const string InsFailedLocaleId = "696900000000000000000013";
+    private const string InsExpiredLocaleId = "696900000000000000000014";
+    private const string InsCompleteLocaleId = "696900000000000000000015";
+
     private readonly ISptLogger<AkameKagaTraderRegistrar> _logger;
     private readonly ItemRepository _repo;
     private readonly TradersTable _tradersTable;
     private readonly LocaleTable _localeTable;
+    private readonly LocationTable _locationTable;
     private readonly ImageRouter _imageRouter;
     private readonly TraderConfig _traderConfig;
     private readonly RagfairConfig _ragfairConfig;
+    private readonly InsuranceConfig _insuranceConfig;
 
     public AkameKagaTraderRegistrar(
         ISptLogger<AkameKagaTraderRegistrar> logger,
         ItemRepository repo,
         TradersTable tradersTable,
         LocaleTable localeTable,
+        LocationTable locationTable,
         ImageRouter imageRouter,
         TraderConfig traderConfig,
-        RagfairConfig ragfairConfig)
+        RagfairConfig ragfairConfig,
+        InsuranceConfig insuranceConfig)
     {
         _logger = logger;
         _repo = repo;
         _tradersTable = tradersTable;
         _localeTable = localeTable;
+        _locationTable = locationTable;
         _imageRouter = imageRouter;
         _traderConfig = traderConfig;
         _ragfairConfig = ragfairConfig;
+        _insuranceConfig = insuranceConfig;
     }
 
     public Task OnLoadAsync(CancellationToken cancellationToken = default)
@@ -108,11 +121,11 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
                 },
                 Insurance = new TraderInsurance
                 {
-                    Availability = false,
+                    Availability = true,
                     MinPayment = 0,
-                    MinReturnHour = 0,
-                    MaxReturnHour = 0,
-                    MaxStorageTime = 0,
+                    MinReturnHour = 1,
+                    MaxReturnHour = 2,
+                    MaxStorageTime = 168,
                     ExcludedCategory = new List<MongoId>()
                 },
                 ItemsBuy = new ItemBuyData
@@ -133,10 +146,10 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
                 },
                 LoyaltyLevels = new List<TraderLoyaltyLevel>
                 {
-                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 0, InsurancePriceCoefficient = 0, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
-                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 0, InsurancePriceCoefficient = 0, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
-                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 0, InsurancePriceCoefficient = 0, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
-                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 0, InsurancePriceCoefficient = 0, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 }
+                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 0, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
+                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 0, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
+                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 0, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
+                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 0, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 }
                 }
             };
 
@@ -156,8 +169,23 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
                     ["success"] = new(),
                     ["fail"] = new()
                 },
-                Dialogue = new Dictionary<string, List<string>?>()
+                Dialogue = new Dictionary<string, List<string>?>
+                {
+                    ["insuranceStart"] = new List<string> { InsStartLocaleId },
+                    ["insuranceFound"] = new List<string> { InsFoundLocaleId },
+                    ["insuranceFailed"] = new List<string> { InsFailedLocaleId },
+                    ["insuranceFailedLabs"] = new List<string> { InsFailedLocaleId },
+                    ["insuranceExpired"] = new List<string> { InsExpiredLocaleId },
+                    ["insuranceComplete"] = new List<string> { InsCompleteLocaleId }
+                }
             };
+
+            // 100% return chance for AkameKaga insurance
+            _insuranceConfig.ReturnChancePercent ??= new Dictionary<MongoId, double>();
+            _insuranceConfig.ReturnChancePercent[traderId] = 100.0;
+
+            // Enable insurance & return on ALL maps (including Icebreaker, Labs, Labyrinth, Terminal, etc.)
+            int enabledMaps = EnableInsuranceOnAllMaps();
 
             _traderConfig.UpdateTime ??= new List<UpdateTime>();
             if (!_traderConfig.UpdateTime.Any(u => u.TraderId == traderId))
@@ -184,11 +212,26 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
                     dict[$"{AkameKagaTraderId} Nickname"] = Nickname;
                     dict[$"{AkameKagaTraderId} Location"] = isCh ? LocationCh : LocationEn;
                     dict[$"{AkameKagaTraderId} Description"] = isCh ? DescriptionCh : DescriptionEn;
+                    dict[InsStartLocaleId] = isCh
+                        ? "又白给了？行吧，我这边已经在广州远程摇人去帮你收尸了，别急。"
+                        : "Donated your kit again? Fine, I'm already making calls from Guangzhou to go scrape your gear off the floor. Hang tight.";
+                    dict[InsFoundLocaleId] = isCh
+                        ? "东西全给你扒回来了，一件没少。怎么从广州寄这么快？别问，问就是特种物流。"
+                        : "Got every last piece of your kit back, not a scratch missing. How did it get here from Guangzhou so fast? Don't ask—trade secret.";
+                    dict[InsFailedLocaleId] = isCh
+                        ? "坏消息：你的包裹清关被扣了，人也被塔科夫老乡追了三条街，这次真没捞回来。"
+                        : "Bad news: your parcel got held up at customs and the pickup crew got chased three blocks by Scavs. Nothing made it back this time.";
+                    dict[InsExpiredLocaleId] = isCh
+                        ? "丰巢快递柜超时七天没人取，已经被我挂闲鱼一元起拍了，下次手脚麻利点！"
+                        : "Left in the parcel locker for 7 days straight—I already auctioned it off for 1 rouble. Pick up your stuff faster next time!";
+                    dict[InsCompleteLocaleId] = isCh
+                        ? "领完赶紧下一把，争取这回别让我半小时后又得给你收尸。"
+                        : "All claimed. Now get back out there and try not to make me haul your corpse back again in thirty minutes.";
                     return dict;
                 });
             }
 
-            _logger.Success($"[CustomItems] 内置独立商人 {Nickname} 已注册。");
+            _logger.Success($"[CustomItems] 内置独立商人 {Nickname} 已注册（已开启投保服务，100% 回保，并启用全地图投保/回保，共 {enabledMaps} 张地图）。");
         }
         catch (Exception ex)
         {
@@ -196,5 +239,36 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
         }
 
         return Task.CompletedTask;
+    }
+
+    private int EnableInsuranceOnAllMaps()
+    {
+        int count = 0;
+        var locationsDict = _locationTable.GetDictionary();
+        if (locationsDict != null)
+        {
+            foreach (var loc in locationsDict.Values)
+            {
+                if (loc?.Base != null)
+                {
+                    loc.Base.Insurance = true;
+                    count++;
+                }
+            }
+        }
+
+        if (_locationTable.Base?.Locations != null)
+        {
+            var locObj = _locationTable.Base.Locations;
+            foreach (var prop in locObj.GetType().GetProperties())
+            {
+                if (prop.GetIndexParameters().Length == 0 && prop.GetValue(locObj) is LocationBase locBase)
+                {
+                    locBase.Insurance = true;
+                }
+            }
+        }
+
+        return count;
     }
 }
