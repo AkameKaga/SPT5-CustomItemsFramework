@@ -411,6 +411,55 @@ public sealed class ThirdPartyItemImporter
             if (!string.IsNullOrWhiteSpace(defAmmoRaw))
                 p.DefaultAmmoTpl = RewriteId(defAmmoRaw, idMap);
 
+            // Containers (Grids: internal cellsH/cellsV + filter mode + nesting)
+            if (TryGetPropCI(pr, "Grids", out var gridsEl) && gridsEl.ValueKind == JsonValueKind.Array)
+            {
+                int gridCount = gridsEl.GetArrayLength();
+                if (gridCount > 0)
+                {
+                    var firstGrid = gridsEl[0];
+                    if (TryGetPropCI(firstGrid, "_props", out var gp) && gp.ValueKind == JsonValueKind.Object)
+                    {
+                        var ch = GetIntCI(gp, "cellsH");
+                        var cv = GetIntCI(gp, "cellsV");
+                        if (ch.HasValue && ch.Value > 0) p.ContainerCellsH = ch.Value;
+                        if (cv.HasValue && cv.Value > 0) p.ContainerCellsV = cv.Value;
+                        if (gridCount == 1) p.ContainerMergeSingleGrid = true;
+
+                        if (TryGetPropCI(gp, "filters", out var gfArr) && gfArr.ValueKind == JsonValueKind.Array && gfArr.GetArrayLength() > 0)
+                        {
+                            var gf = gfArr[0];
+                            if (TryGetPropCI(gf, "Filter", out var allowArr) && allowArr.ValueKind == JsonValueKind.Array)
+                            {
+                                var allowIds = new List<string>();
+                                foreach (var el in allowArr.EnumerateArray())
+                                {
+                                    if (el.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(el.GetString()))
+                                        allowIds.Add(el.GetString()!.Trim());
+                                }
+                                if (allowIds.Count == 0 || allowIds.Any(id => id.Equals("54009119af1c881c07000029", StringComparison.OrdinalIgnoreCase)))
+                                {
+                                    p.ContainerFilterMode = "Unrestricted";
+                                }
+                                else
+                                {
+                                    var valid = allowIds.Where(ItemValidator.IsValidMongoId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                                    if (valid.Count > 0)
+                                    {
+                                        p.ContainerFilterMode = "Custom";
+                                        p.ContainerAllowedParents = valid;
+                                    }
+                                }
+                            }
+                            if (TryGetPropCI(gf, "ExcludedFilter", out var exclArr) && exclArr.ValueKind == JsonValueKind.Array && exclArr.GetArrayLength() == 0)
+                            {
+                                p.ContainerAllowNesting = true;
+                            }
+                        }
+                    }
+                }
+            }
+
             // Cartridges (Magazines: capacity + custom ammo filter)
             if (TryGetPropCI(pr, "Cartridges", out var cartsEl) && cartsEl.ValueKind == JsonValueKind.Array)
             {
