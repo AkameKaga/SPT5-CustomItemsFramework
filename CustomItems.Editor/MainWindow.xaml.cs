@@ -1853,8 +1853,23 @@ public partial class MainWindow : Window
         _userEdited = false;
         ReloadAll();
         var warns = issues.Where(i => i.Severity == "Warning").ToList();
-        SetToast(warns.Count > 0 ? $"已保存（有 {warns.Count} 条警告：{warns[0].Message}）" : "已保存并自动备份！重启 SPT.Server.exe 后生效。", false);
+        var saveTime = DateTime.Now.ToString("HH:mm:ss");
+        ShowSaveSuccessBadge(saveTime, warns.Count);
+        SetToast(warns.Count > 0
+            ? (_isEnglish ? $"[{saveTime}] Saved with {warns.Count} warning(s): {warns[0].Message}" : $"[{saveTime}] 保存成功（有 {warns.Count} 条警告：{warns[0].Message}）")
+            : (_isEnglish ? $"[{saveTime}] Saved & backed up! Restart SPT.Server.exe to apply." : $"[{saveTime}] 保存成功并已自动备份！重启 SPT.Server.exe 后生效。"), false);
         return true;
+    }
+
+    private void ShowSaveSuccessBadge(string timeText, int warningCount)
+    {
+        if (SaveStatusBadge == null || SaveStatusBadgeText == null) return;
+        SaveStatusBadgeText.Text = warningCount > 0
+            ? (_isEnglish ? $"✓ Saved ({warningCount} warn)  {timeText}" : $"✓ 保存成功（{warningCount} 警告） {timeText}")
+            : (_isEnglish ? $"✓ Saved  {timeText}" : $"✓ 保存成功  {timeText}");
+        SaveStatusBadge.Visibility = Visibility.Visible;
+        var anim = new System.Windows.Media.Animation.DoubleAnimation(0.3, 1.0, TimeSpan.FromMilliseconds(220));
+        SaveStatusBadge.BeginAnimation(UIElement.OpacityProperty, anim);
     }
 
     private void DeleteCurrent_Click(object sender, RoutedEventArgs e)
