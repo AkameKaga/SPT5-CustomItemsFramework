@@ -55,7 +55,9 @@ public sealed class OfflineCatalog
     private const string NodeVest = "5448e5284bdc2dcb718b4567";
     private const string NodeArmor = "5448e54d4bdc2dcc718b4568";
     private const string NodeHeadwear = "5a341c4086f77401f2541505";
-    private const string NodeFaceCover = "5a341c4686f7746901558155";
+    private const string NodeFaceCover = "5a341c4686f77469e155819e";
+    private const string NodeVisors = "5448e5724bdc2ddf718b4568";
+    private const string NodeHelmetGear = "6ae87504d7d0b1a8d6032d4b";
     private const string NodeArmorPlate = "644120aa86ffbe10ee032b6f";
     private const string NodeArmorPlateLegacy = "644120aa86f7745785564044";
     private const string NodeBuiltInInserts = "65649eb40bf0ed77b8044453";
@@ -391,7 +393,7 @@ public sealed class OfflineCatalog
                 if (cur == NodeMeds) return "medical";
                 if (cur == NodeMod) return "weapon_mods";
                 if (cur == NodeAmmo) return "ammo";
-                if (cur == NodeArmor || cur == NodeHeadwear || cur == NodeFaceCover) return "armor";
+                if (cur == NodeArmor || cur == NodeHeadwear || cur == NodeFaceCover || cur == NodeVisors || cur == NodeHelmetGear) return "armor";
                 if (cur == NodeSimpleContainer || cur == NodeMobContainer || cur == NodeLockableContainer ||
                     cur == NodeBackpack || cur == NodeVest) return "containers";
                 if (!parentOf.TryGetValue(cur, out cur!)) break;

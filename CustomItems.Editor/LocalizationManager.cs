@@ -92,7 +92,7 @@ public sealed class LocalizationManager
         WriteIfMissingOrUpdateKeys(Path.Combine(_localesDir, "en-US.json"), BuildEnglishDefaults());
     }
 
-    private const string BuiltinPackVersion = "1.1.5-dev2";
+    private const string BuiltinPackVersion = "1.1.5-dev3";
 
     private static void WriteIfMissingOrUpdateKeys(string path, Dictionary<string, string> defaults)
     {
@@ -147,6 +147,7 @@ public sealed class LocalizationManager
         ["_displayName"] = "简体中文",
         ["win_title"] = "独立物品制作器 — SPT 5.0",
         ["app_subtitle"] = "  ·  SPT 5.0 独立物品制作器",
+        ["btn_trader_settings"] = "商人设置",
         ["btn_logs"] = "日志 / 诊断",
         ["btn_open_mod"] = "打开 Mod 目录",
         ["btn_reload"] = "刷新数据",
@@ -306,6 +307,7 @@ public sealed class LocalizationManager
         ["_displayName"] = "English",
         ["win_title"] = "Custom Items Maker — SPT 5.0",
         ["app_subtitle"] = "  ·  SPT 5.0 Custom Items Maker",
+        ["btn_trader_settings"] = "Trader Settings",
         ["btn_logs"] = "Logs / Diag",
         ["btn_open_mod"] = "Open Mod Dir",
         ["btn_reload"] = "Reload",

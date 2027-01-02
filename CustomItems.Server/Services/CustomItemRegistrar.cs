@@ -405,6 +405,27 @@ public sealed class CustomItemRegistrar : IOnLoad
                 props.ArmorColliders = validZones;
         }
 
+        // Safety guard: when turning a non-armored cap/mask/eyewear (ArmorType="None") into armored gear,
+        // ensure ArmorType, Durability, and ArmorMaterial are valid so the EFT client never hangs on profile load.
+        if (props.ArmorClass is > 0)
+        {
+            if (string.IsNullOrWhiteSpace(props.ArmorType) ||
+                props.ArmorType.Equals("None", StringComparison.OrdinalIgnoreCase))
+            {
+                props.ArmorType = "Light";
+            }
+            if ((props.MaxDurability ?? 0) <= 0)
+            {
+                props.MaxDurability = 100;
+                props.Durability = 100;
+            }
+            else if ((props.Durability ?? 0) <= 0)
+            {
+                props.Durability = props.MaxDurability;
+            }
+            props.ArmorMaterial ??= ArmorMaterial.UHMWPE;
+        }
+
         // Auto-clone locked built-in soft armor inserts so editing insert armorClass/durability/material
         // NEVER mutates vanilla armor or helmets!
         if (props.Slots == null) return;

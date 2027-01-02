@@ -84,6 +84,10 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
                 _imageRouter.AddRoute(AvatarUrlWithoutExt, avatarFullPath);
             }
 
+            var cfg = _repo.LoadTraderConfig();
+            double repairQuality = Math.Clamp(cfg.RepairQuality, 0.01, 2.0);
+            int repairPriceCoef = Math.Clamp(cfg.RepairPriceCoefficient, 0, 2000);
+
             // 2. Build fixed independent TraderBase
             var nextResupply = (int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 3600);
             var traderBase = new TraderBase
@@ -112,8 +116,8 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
                 ProhibitedItemsSellModifier = 0,
                 Repair = new TraderRepair
                 {
-                    Availability = true,
-                    Quality = 0.1,
+                    Availability = cfg.EnableRepair,
+                    Quality = repairQuality,
                     Currency = "5449016a4bdc2d6f028b456f",
                     CurrencyCoefficient = 1.0,
                     ExcludedCategory = new List<MongoId>(),
@@ -121,7 +125,7 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
                 },
                 Insurance = new TraderInsurance
                 {
-                    Availability = true,
+                    Availability = cfg.EnableInsurance,
                     MinPayment = 0,
                     MinReturnHour = 1,
                     MaxReturnHour = 2,
@@ -146,10 +150,10 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
                 },
                 LoyaltyLevels = new List<TraderLoyaltyLevel>
                 {
-                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 500, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
-                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 500, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
-                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 500, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
-                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = 500, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 }
+                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = repairPriceCoef, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
+                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = repairPriceCoef, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
+                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = repairPriceCoef, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 },
+                    new() { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0, BuyPriceCoefficient = 20, RepairPriceCoefficient = repairPriceCoef, InsurancePriceCoefficient = 10, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0 }
                 }
             };
 
@@ -180,12 +184,14 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
                 }
             };
 
-            // 100% return chance for AkameKaga insurance
-            _insuranceConfig.ReturnChancePercent ??= new Dictionary<MongoId, double>();
-            _insuranceConfig.ReturnChancePercent[traderId] = 100.0;
+            // Insurance return chance & all-map insurance controlled by config/trader_config.json
+            if (cfg.EnableInsurance)
+            {
+                _insuranceConfig.ReturnChancePercent ??= new Dictionary<MongoId, double>();
+                _insuranceConfig.ReturnChancePercent[traderId] = cfg.Insurance100Percent ? 100.0 : 85.0;
+            }
 
-            // Enable insurance & return on ALL maps (including Icebreaker, Labs, Labyrinth, Terminal, etc.)
-            int enabledMaps = EnableInsuranceOnAllMaps();
+            int enabledMaps = (cfg.EnableInsurance && cfg.EnableAllMapInsurance) ? EnableInsuranceOnAllMaps() : 0;
 
             _traderConfig.UpdateTime ??= new List<UpdateTime>();
             if (!_traderConfig.UpdateTime.Any(u => u.TraderId == traderId))

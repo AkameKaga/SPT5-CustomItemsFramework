@@ -81,6 +81,7 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <TextBlock x:Name="HeaderStatusText" Text="" Foreground="{StaticResource OkBrush}" FontSize="12" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                    <Button Tag="loc:btn_trader_settings" Click="OpenTraderSettings_Click" VerticalAlignment="Center" Height="28" Margin="0,0,8,0" Padding="12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
                     <Button x:Name="BtnDiagLogs" Tag="loc:btn_logs" Click="OpenDiagnostics_Click" VerticalAlignment="Center" Height="28" Margin="0,0,8,0" Padding="12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
                     <Button Tag="loc:btn_open_mod" Click="OpenModFolder_Click" VerticalAlignment="Center" Height="28" Margin="0,0,8,0" Padding="12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
                     <Button Tag="loc:btn_reload" Click="ReloadAll_Click" VerticalAlignment="Center" Height="28" Margin="0,0,14,0" Padding="12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>

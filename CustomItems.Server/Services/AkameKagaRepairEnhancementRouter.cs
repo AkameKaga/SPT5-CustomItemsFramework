@@ -34,7 +34,9 @@ public sealed class AkameKagaRepairEnhancementRouter : ItemEventRouter
         "5448e54d4bdc2dcc718b4568", // Armor
         "5448e5284bdc2dcb718b4567", // Vest / Armored Rig
         "5a341c4086f77401f2541505", // Headwear
-        "5a341c4686f7746901558155", // FaceCover
+        "5a341c4686f77469e155819e", // FaceCover
+        "5448e5724bdc2ddf718b4568", // Visors / Eyewear
+        "6ae87504d7d0b1a8d6032d4b", // HelmetGear / FaceShields
         "644120aa86ffbe10ee032b6f", // ArmorPlate
         "65649eb40bf0ed77b8044453"  // BuiltInInserts
     };
@@ -42,14 +44,16 @@ public sealed class AkameKagaRepairEnhancementRouter : ItemEventRouter
     public AkameKagaRepairEnhancementRouter(
         RepairCallbacks repairCallbacks,
         TemplateTable templateTable,
+        ItemRepository repo,
         ISptLogger<AkameKagaRepairEnhancementRouter> logger)
-        : base(BuildRoutes(repairCallbacks, templateTable, logger))
+        : base(BuildRoutes(repairCallbacks, templateTable, repo, logger))
     {
     }
 
     private static IEnumerable<ItemRouteAction> BuildRoutes(
         RepairCallbacks repairCallbacks,
         TemplateTable templateTable,
+        ItemRepository repo,
         ISptLogger<AkameKagaRepairEnhancementRouter> logger)
     {
         return new ItemRouteAction[]
@@ -62,7 +66,11 @@ public sealed class AkameKagaRepairEnhancementRouter : ItemEventRouter
 
                     if (body.TraderId == AkameKagaId && body.RepairItems is { Count: > 0 })
                     {
-                        ApplyAkameKagaRareEnchantments(pmcData, body, result, sessionID, templateTable, logger);
+                        var cfg = repo.LoadTraderConfig();
+                        if (cfg.EnableRepair && cfg.EnableRepairEnchantment)
+                        {
+                            ApplyAkameKagaRareEnchantments(pmcData, body, result, sessionID, templateTable, logger);
+                        }
                     }
 
                     return result;
@@ -82,7 +90,7 @@ public sealed class AkameKagaRepairEnhancementRouter : ItemEventRouter
         if (invItems == null) return;
 
         var rng = Random.Shared;
-        foreach (var reqItem in body.RepairItems)
+        foreach (var reqItem in body.RepairItems!)
         {
             var item = invItems.FirstOrDefault(i => i.Id == reqItem.Id);
             if (item == null) continue;
