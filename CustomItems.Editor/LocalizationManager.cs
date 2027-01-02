@@ -92,7 +92,7 @@ public sealed class LocalizationManager
         WriteIfMissingOrUpdateKeys(Path.Combine(_localesDir, "en-US.json"), BuildEnglishDefaults());
     }
 
-    private const string BuiltinPackVersion = "1.1.4-clean";
+    private const string BuiltinPackVersion = "1.1.5";
 
     private static void WriteIfMissingOrUpdateKeys(string path, Dictionary<string, string> defaults)
     {
@@ -137,7 +137,11 @@ public sealed class LocalizationManager
     {
         try
         {
-            File.WriteAllText(_settingsPath, JsonSerializer.Serialize(new Dictionary<string, string> { ["language"] = code }, JsonOpts));
+            Dictionary<string, string> dict = new();
+            if (File.Exists(_settingsPath))
+                dict = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(_settingsPath)) ?? new();
+            dict["language"] = code;
+            File.WriteAllText(_settingsPath, JsonSerializer.Serialize(dict, JsonOpts));
         }
         catch { }
     }
@@ -147,12 +151,14 @@ public sealed class LocalizationManager
         ["_displayName"] = "简体中文",
         ["win_title"] = "独立物品制作器 — SPT 5.0",
         ["app_subtitle"] = "  ·  SPT 5.0 独立物品制作器",
+        ["btn_trader_settings"] = "商人设置",
         ["btn_logs"] = "日志 / 诊断",
         ["btn_open_mod"] = "打开 Mod 目录",
         ["btn_reload"] = "刷新数据",
         ["btn_create"] = "+ 新建物品",
         ["btn_duplicate"] = "复制",
         ["btn_import"] = "导入",
+        ["btn_import_tp_json"] = "导入第三方 JSON",
         ["btn_export_all"] = "导出全部",
         ["btn_add_cat"] = "+ 分类",
         ["btn_export_cur"] = "导出物品包 (.zip)",
@@ -305,12 +311,14 @@ public sealed class LocalizationManager
         ["_displayName"] = "English",
         ["win_title"] = "Custom Items Maker — SPT 5.0",
         ["app_subtitle"] = "  ·  SPT 5.0 Custom Items Maker",
+        ["btn_trader_settings"] = "Trader Settings",
         ["btn_logs"] = "Logs / Diag",
         ["btn_open_mod"] = "Open Mod Dir",
         ["btn_reload"] = "Reload",
         ["btn_create"] = "+ New Item",
         ["btn_duplicate"] = "Duplicate",
         ["btn_import"] = "Import",
+        ["btn_import_tp_json"] = "Import 3rd-Party JSON",
         ["btn_export_all"] = "Export All",
         ["btn_add_cat"] = "+ Cat",
         ["btn_export_cur"] = "Export Package (.zip)",

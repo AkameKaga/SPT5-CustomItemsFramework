@@ -53,6 +53,29 @@ public sealed class ItemRepository
         Directory.CreateDirectory(LogsDir);
 
         EnsureCategoriesFile();
+        EnsureTraderConfigFile();
+    }
+
+    private void EnsureTraderConfigFile()
+    {
+        var path = Path.Combine(ConfigDir, "trader_config.json");
+        if (File.Exists(path)) return;
+        AtomicFileHelper.WriteAllTextAtomic(path, JsonSerializer.Serialize(new AkameKagaTraderConfig(), JsonOpts));
+    }
+
+    public AkameKagaTraderConfig LoadTraderConfig()
+    {
+        var path = Path.Combine(ConfigDir, "trader_config.json");
+        if (!File.Exists(path)) EnsureTraderConfigFile();
+        try
+        {
+            return JsonSerializer.Deserialize<AkameKagaTraderConfig>(File.ReadAllText(path), JsonOpts) ?? new AkameKagaTraderConfig();
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"[CustomItems] 读取 trader_config.json 失败，使用默认配置: {ex.Message}");
+            return new AkameKagaTraderConfig();
+        }
     }
 
     private void EnsureCategoriesFile()

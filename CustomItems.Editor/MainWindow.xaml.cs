@@ -188,12 +188,20 @@ public partial class MainWindow : Window
         new("RibcageLow", "腹部 / 下胸", "Lower Chest / Stomach"),
         new("SpineTop", "上背", "Upper Back"),
         new("SpineDown", "下背", "Lower Back"),
-        new("LeftSideChestDown", "左侧腹", "Left Side"),
-        new("RightSideChestDown", "右侧腹", "Right Side"),
+        new("LeftSideChestUp", "左上侧胸", "Left Upper Side"),
+        new("RightSideChestUp", "右上侧胸", "Right Upper Side"),
+        new("LeftSideChestDown", "左下侧腹", "Left Lower Side"),
+        new("RightSideChestDown", "右下侧腹", "Right Lower Side"),
         new("Pelvis", "前护裆", "Groin / Pelvis"),
         new("PelvisBack", "后护裆 / 臀部", "Buttocks"),
         new("LeftUpperArm", "左上臂", "Left Upper Arm"),
-        new("RightUpperArm", "右上臂", "Right Upper Arm")
+        new("RightUpperArm", "右上臂", "Right Upper Arm"),
+        new("LeftForearm", "左前臂", "Left Forearm"),
+        new("RightForearm", "右前臂", "Right Forearm"),
+        new("LeftThigh", "左大腿", "Left Thigh"),
+        new("RightThigh", "右大腿", "Right Thigh"),
+        new("LeftCalf", "左小腿", "Left Calf"),
+        new("RightCalf", "右小腿", "Right Calf")
     };
 
     private static string TranslateArmorSlot(string slotName, bool isEn)
@@ -308,6 +316,7 @@ public partial class MainWindow : Window
             BuildContainerCategoryCheckboxes();
             BuildArmorZoneCheckboxes();
             ApplyLocalizationToAll();
+            ApplyTraderSettingsLocale();
 
             // Track ONLY genuine user interactions (must be visible AND have keyboard focus or mouse over;
             // prevents WPF async TabItem / PART_EditableTextBox template initialization from tripping dirty state!)
@@ -695,6 +704,8 @@ public partial class MainWindow : Window
     private void ItemListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_suppressListSelect) return;
+        if (TraderSettingsView.Visibility == Visibility.Visible)
+            ShowTraderSettingsView(false);
         if (ItemListBox.SelectedItem is SidebarItemVm vm)
         {
             if (_current != null && !_isNew && vm.Item.Id.Equals(_current.Id, StringComparison.OrdinalIgnoreCase))
@@ -1279,6 +1290,7 @@ public partial class MainWindow : Window
         try
         {
             ApplyLocalizationToAll();
+            ApplyTraderSettingsLocale();
             InitStaticDropdowns();
             BuildDamageEffectRows();
             BuildMapCheckboxes();
@@ -1853,8 +1865,23 @@ public partial class MainWindow : Window
         _userEdited = false;
         ReloadAll();
         var warns = issues.Where(i => i.Severity == "Warning").ToList();
-        SetToast(warns.Count > 0 ? $"已保存（有 {warns.Count} 条警告：{warns[0].Message}）" : "已保存并自动备份！重启 SPT.Server.exe 后生效。", false);
+        var saveTime = DateTime.Now.ToString("HH:mm:ss");
+        ShowSaveSuccessBadge(saveTime, warns.Count);
+        SetToast(warns.Count > 0
+            ? (_isEnglish ? $"[{saveTime}] Saved with {warns.Count} warning(s): {warns[0].Message}" : $"[{saveTime}] 保存成功（有 {warns.Count} 条警告：{warns[0].Message}）")
+            : (_isEnglish ? $"[{saveTime}] Saved & backed up! Restart SPT.Server.exe to apply." : $"[{saveTime}] 保存成功并已自动备份！重启 SPT.Server.exe 后生效。"), false);
         return true;
+    }
+
+    private void ShowSaveSuccessBadge(string timeText, int warningCount)
+    {
+        if (SaveStatusBadge == null || SaveStatusBadgeText == null) return;
+        SaveStatusBadgeText.Text = warningCount > 0
+            ? (_isEnglish ? $"✓ Saved ({warningCount} warn)  {timeText}" : $"✓ 保存成功（{warningCount} 警告） {timeText}")
+            : (_isEnglish ? $"✓ Saved  {timeText}" : $"✓ 保存成功  {timeText}");
+        SaveStatusBadge.Visibility = Visibility.Visible;
+        var anim = new System.Windows.Media.Animation.DoubleAnimation(0.3, 1.0, TimeSpan.FromMilliseconds(220));
+        SaveStatusBadge.BeginAnimation(UIElement.OpacityProperty, anim);
     }
 
     private void DeleteCurrent_Click(object sender, RoutedEventArgs e)
@@ -1886,25 +1913,58 @@ public partial class MainWindow : Window
 
     private void ImportJson_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog { Filter = "物品压缩包 / JSON (*.zip;*.json)|*.zip;*.json|压缩包 (*.zip)|*.zip|JSON 文件 (*.json)|*.json" };
+        var dlg = new OpenFileDialog
+        {
+            Multiselect = true,
+            Filter = _isEnglish
+                ? "Item Package / JSON (*.zip;*.json)|*.zip;*.json|ZIP Package (*.zip)|*.zip|JSON Files (*.json)|*.json"
+                : "物品压缩包 / 第三方或本框架 JSON (*.zip;*.json)|*.zip;*.json|压缩包 (*.zip)|*.zip|JSON 文件 (*.json)|*.json"
+        };
         if (dlg.ShowDialog() != true) return;
 
         try
         {
             var reserved = _catalog.GetAllVanillaItemIds();
-            if (dlg.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            var selectedFiles = dlg.FileNames ?? new[] { dlg.FileName };
+
+            if (selectedFiles.Length == 1 && selectedFiles[0].EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
-                var (itemsN, assetsN) = _store.ImportPackageZip(dlg.FileName, reserved);
+                var (itemsN, assetsN) = _store.ImportPackageZip(selectedFiles[0], reserved);
                 ReloadAll();
                 SetToast(_isEnglish
                     ? $"Imported ZIP package: {itemsN} item(s), {assetsN} asset file(s)."
                     : $"已安全校验并导入物品包：{itemsN} 个物品，{assetsN} 个资源文件（重启服务端生效）。", itemsN == 0 && assetsN == 0);
+                return;
+            }
+
+            var nativeFiles = new List<string>();
+            var thirdPartyFiles = new List<string>();
+            foreach (var f in selectedFiles)
+            {
+                if (f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                {
+                    _store.ImportPackageZip(f, reserved);
+                    continue;
+                }
+                var text = File.ReadAllText(f);
+                if (ThirdPartyItemImporter.IsThirdPartyItemJson(text))
+                    thirdPartyFiles.Add(f);
+                else
+                    nativeFiles.Add(f);
+            }
+
+            int nativeCount = 0;
+            foreach (var nf in nativeFiles)
+                nativeCount += _store.ImportItemsFromJson(File.ReadAllText(nf), reserved);
+
+            if (thirdPartyFiles.Count > 0)
+            {
+                RunThirdPartyImport(thirdPartyFiles, reserved, nativeCount);
             }
             else
             {
-                int n = _store.ImportItemsFromJson(File.ReadAllText(dlg.FileName), reserved);
                 ReloadAll();
-                SetToast(_isEnglish ? $"Imported {n} item(s)." : $"已导入 {n} 个物品配置。", n == 0);
+                SetToast(_isEnglish ? $"Imported {nativeCount} item(s)." : $"已导入 {nativeCount} 个物品配置。", nativeCount == 0);
             }
         }
         catch (Exception ex)
@@ -1912,6 +1972,102 @@ public partial class MainWindow : Window
             MessageBox.Show(ex.Message, _isEnglish ? "Import Failed" : "导入失败（原数据未受影响）", MessageBoxButton.OK, MessageBoxImage.Error);
             SetToast($"导入失败: {ex.Message}", true);
         }
+    }
+
+    private void ImportThirdPartyJson_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Multiselect = true,
+            Title = _isEnglish
+                ? "Select Third-Party Item JSON File(s)"
+                : "选择第三方物品 JSON 文件（支持单选或 Ctrl/Shift 多选）",
+            Filter = _isEnglish
+                ? "Third-Party Item JSON (*.json)|*.json|All Files (*.*)|*.*"
+                : "第三方物品 JSON (*.json)|*.json|所有文件 (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        try
+        {
+            var jsonFiles = (dlg.FileNames ?? new[] { dlg.FileName })
+                .Where(f => !string.IsNullOrWhiteSpace(f) && File.Exists(f))
+                .ToList();
+            if (jsonFiles.Count == 0) return;
+
+            var reserved = _catalog.GetAllVanillaItemIds();
+            RunThirdPartyImport(jsonFiles, reserved, 0);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, _isEnglish ? "Import Failed" : "导入失败（原数据未受影响）", MessageBoxButton.OK, MessageBoxImage.Error);
+            SetToast($"导入失败: {ex.Message}", true);
+        }
+    }
+
+    private void RunThirdPartyImport(List<string> files, ISet<string> reserved, int extraNativeCount)
+    {
+        var importer = new ThirdPartyItemImporter(_catalog);
+        var (defs, summary) = importer.ConvertFiles(files, reserved, addToAkameKagaTrader: true);
+
+        int savedCount = 0;
+        var saveErrors = new List<string>(summary.Errors);
+        foreach (var def in defs)
+        {
+            var (ok, issues) = _store.SaveItem(def, isNew: false, reservedIds: reserved);
+            if (ok)
+            {
+                savedCount++;
+            }
+            else
+            {
+                var name = def.Locales.TryGetValue("ch", out var ch) && !string.IsNullOrWhiteSpace(ch.Name) ? ch.Name : def.Id;
+                var errTxt = string.Join("; ", issues.Where(i => i.Severity == "Error").Select(i => i.Message));
+                saveErrors.Add($"{name}: {errTxt}");
+            }
+        }
+
+        ReloadAll();
+
+        int total = savedCount + extraNativeCount;
+        SetToast(_isEnglish
+            ? $"Imported {total} third-party item(s) (listed on AkameKaga LL1). Restart SPT.Server to apply."
+            : $"已成功导入 {total} 个独立物品（默认挂至商人 AkameKaga 1 级出售，重启服务端生效）。", total == 0);
+
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine(_isEnglish
+            ? $"Scanned: {summary.TotalFilesScanned} file(s)\nImported: {savedCount} third-party item(s)"
+            : $"共扫描：{summary.TotalFilesScanned} 个 JSON 文件\n成功导入：{savedCount} 个独立物品（默认已挂到商人 AkameKaga 1 级按原价出售）");
+
+        if (summary.ImportedNames.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine(_isEnglish ? "Items:" : "导入物品清单：");
+            sb.AppendLine(string.Join("、", summary.ImportedNames.Take(25)));
+            if (summary.ImportedNames.Count > 25)
+                sb.AppendLine($"... (+{summary.ImportedNames.Count - 25})");
+        }
+
+        if (summary.Warnings.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine(_isEnglish ? $"Notes / Auto-mapped IDs ({summary.Warnings.Count}):" : $"自动兼容提示（{summary.Warnings.Count} 条）：");
+            foreach (var w in summary.Warnings.Take(8)) sb.AppendLine($"• {w}");
+            if (summary.Warnings.Count > 8) sb.AppendLine($"... (+{summary.Warnings.Count - 8})");
+        }
+
+        if (saveErrors.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine(_isEnglish ? $"Errors ({saveErrors.Count}):" : $"失败 / 跳过（{saveErrors.Count} 条）：");
+            foreach (var err in saveErrors.Take(8)) sb.AppendLine($"• {err}");
+        }
+
+        MessageBox.Show(
+            sb.ToString().TrimEnd(),
+            _isEnglish ? "Third-Party Import Complete" : "第三方物品导入完成",
+            MessageBoxButton.OK,
+            saveErrors.Count > 0 && savedCount == 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
     }
 
     private void ExportAll_Click(object sender, RoutedEventArgs e) => SaveExportZip(_store.LoadAllItems(), "CustomItems_All_Package.zip");
@@ -2246,6 +2402,117 @@ public partial class MainWindow : Window
     private void OpenModFolder_Click(object sender, RoutedEventArgs e)
     {
         try { Process.Start(new ProcessStartInfo("explorer.exe", _store.ModRoot) { UseShellExecute = true }); } catch { }
+    }
+
+    private void ApplyTraderSettingsLocale()
+    {
+        bool en = _isEnglish;
+        TxtTraderViewTitle.Text = en ? "Independent Trader Settings — AkameKaga" : "独立商人设置 — AkameKaga";
+        TxtTraderViewSub.Text = en
+            ? "Configure built-in trader AkameKaga services (saved to config/trader_config.json, restart SPT.Server to apply)."
+            : "配置内置独立商人 AkameKaga 的保险、精修与稀有附魔开关（保存至 config/trader_config.json，重启 SPT.Server 生效）。";
+        BtnBackToItems.Content = en ? "← Back to Item Editor" : "← 返回物品编辑";
+        TxtTraderMasterHeader.Text = en ? "Master Switch" : "商人总开关 (Master Switch)";
+        ChkTraderEnabled.Content = en
+            ? "Enable Built-in Independent Trader AkameKaga (disabling hides this trader in-game; items sold via vanilla traders or Flea remain unaffected)"
+            : "启用内置独立商人 AkameKaga（关闭后游戏中不加载该商人，不影响自定义物品在原版商人或跳蚤市场出售）";
+        TxtTraderInsHeader.Text = en ? "Insurance Settings" : "保险服务设置 (Insurance)";
+        ChkTraderIns.Content = en ? "Enable Insurance Service" : "开启保险服务";
+        ChkTraderIns100.Content = en ? "100% Insurance Return Chance (off = 85%)" : "开启 100% 回保率（关闭则按 85%）";
+        ChkTraderInsAllMaps.Content = en ? "Enable All-Map Insurance (incl. Labs / Labyrinth / etc.)" : "开启全地图投保/回保（含实验室、迷宫、破冰船等原版禁保地图）";
+        TxtTraderRepairHeader.Text = en ? "Repair & Rare Enchantment Settings" : "精修与稀有附魔设置 (Repair & Enchantments)";
+        ChkTraderRepair.Content = en ? "Enable Repair Service (weapons, armor, helmets, plates)" : "开启精修服务（全品类武器/护甲/头盔/插板）";
+        ChkTraderEnchant.Content = en ? "Enable Rare Repair Enchantments (AkameKaga only, 100% Rare)" : "开启精修稀有附魔（仅对 AkameKaga 生效，100% 必出稀有附魔：武器降散布/防故障、护甲减伤）";
+        LblTraderQuality.Text = en ? "Repair Quality (lower = less max durability wear, Mechanic=0.7, default=0.1)" : "维修质量（越小损耗越低，机械师=0.7，推荐 0.1）";
+        LblTraderPriceCoef.Text = en ? "Repair Price Coef (Mechanic=320, default=500)" : "维修价格系数（机械师=320，推荐 500）";
+        BtnTraderReset.Content = en ? "Reset Defaults" : "恢复默认";
+        BtnTraderSave.Content = en ? "Save Trader Settings" : "保存商人设置";
+    }
+
+    private void BindTraderConfigToView(AkameKagaTraderConfig cfg)
+    {
+        ChkTraderEnabled.IsChecked = cfg.EnableTrader;
+        ChkTraderIns.IsChecked = cfg.EnableInsurance;
+        ChkTraderIns100.IsChecked = cfg.Insurance100Percent;
+        ChkTraderInsAllMaps.IsChecked = cfg.EnableAllMapInsurance;
+        ChkTraderRepair.IsChecked = cfg.EnableRepair;
+        ChkTraderEnchant.IsChecked = cfg.EnableRepairEnchantment;
+        TxtTraderRepairQuality.Text = cfg.RepairQuality.ToString("0.##", CultureInfo.InvariantCulture);
+        TxtTraderRepairPriceCoef.Text = cfg.RepairPriceCoefficient.ToString(CultureInfo.InvariantCulture);
+        UpdateTraderSubCardsEnabled();
+    }
+
+    private void ChkTraderEnabled_Changed(object sender, RoutedEventArgs e) => UpdateTraderSubCardsEnabled();
+
+    private void UpdateTraderSubCardsEnabled()
+    {
+        bool enabled = ChkTraderEnabled.IsChecked == true;
+        if (CardTraderIns != null) { CardTraderIns.IsEnabled = enabled; CardTraderIns.Opacity = enabled ? 1.0 : 0.45; }
+        if (CardTraderRepair != null) { CardTraderRepair.IsEnabled = enabled; CardTraderRepair.Opacity = enabled ? 1.0 : 0.45; }
+    }
+
+    private void ShowTraderSettingsView(bool show)
+    {
+        if (show)
+        {
+            BindTraderConfigToView(_store.LoadTraderConfig());
+            ApplyTraderSettingsLocale();
+            MainTabs.Visibility = Visibility.Collapsed;
+            TraderSettingsView.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            TraderSettingsView.Visibility = Visibility.Collapsed;
+            MainTabs.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void OpenTraderSettings_Click(object sender, RoutedEventArgs e)
+    {
+        bool currentlyOpen = TraderSettingsView.Visibility == Visibility.Visible;
+        ShowTraderSettingsView(!currentlyOpen);
+    }
+
+    private void CloseTraderSettings_Click(object sender, RoutedEventArgs e) => ShowTraderSettingsView(false);
+
+    private void ResetTraderSettings_Click(object sender, RoutedEventArgs e)
+    {
+        BindTraderConfigToView(new AkameKagaTraderConfig());
+        SetToast(_isEnglish ? "Reset trader settings to defaults (click Save to apply)." : "已重置为默认参数（点击「保存商人设置」写入文件）。", false);
+    }
+
+    private void SaveTraderSettings_Click(object sender, RoutedEventArgs e)
+    {
+        bool en = _isEnglish;
+        if (!double.TryParse(TxtTraderRepairQuality.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var q) || q < 0.01 || q > 2.0)
+        {
+            MessageBox.Show(en ? "Repair Quality must be between 0.01 and 2.0." : "维修质量必须在 0.01 ~ 2.0 之间。", en ? "Validation Error" : "校验失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (!int.TryParse(TxtTraderRepairPriceCoef.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var pc) || pc < 0 || pc > 2000)
+        {
+            MessageBox.Show(en ? "Repair Price Coef must be between 0 and 2000." : "维修价格系数必须在 0 ~ 2000 之间。", en ? "Validation Error" : "校验失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var cfg = new AkameKagaTraderConfig
+        {
+            EnableTrader = ChkTraderEnabled.IsChecked == true,
+            EnableInsurance = ChkTraderIns.IsChecked == true,
+            Insurance100Percent = ChkTraderIns100.IsChecked == true,
+            EnableAllMapInsurance = ChkTraderInsAllMaps.IsChecked == true,
+            EnableRepair = ChkTraderRepair.IsChecked == true,
+            EnableRepairEnchantment = ChkTraderEnchant.IsChecked == true,
+            RepairQuality = q,
+            RepairPriceCoefficient = pc
+        };
+        _store.SaveTraderConfig(cfg);
+
+        var ts = DateTime.Now.ToString("HH:mm:ss");
+        ShowSaveSuccessBadge(ts, 0);
+        SetToast(en
+            ? $"[{ts}] AkameKaga trader settings saved! Restart SPT.Server to apply."
+            : $"[{ts}] 独立商人 AkameKaga 设置已保存！重启 SPT.Server.exe 后生效。", false);
     }
 
     private void OpenDiagnostics_Click(object sender, RoutedEventArgs e)

@@ -240,6 +240,20 @@ public sealed class CustomItemRegistrar : IOnLoad
         if (def.Properties.AmmoAccuracy.HasValue) overrides.AmmoAccr = def.Properties.AmmoAccuracy.Value;
         if (def.Properties.LightBleedingDelta.HasValue) overrides.LightBleedingDelta = def.Properties.LightBleedingDelta.Value;
         if (def.Properties.HeavyBleedingDelta.HasValue) overrides.HeavyBleedingDelta = def.Properties.HeavyBleedingDelta.Value;
+        if (def.Properties.StaminaBurnPerDamage.HasValue) overrides.StaminaBurnPerDamage = def.Properties.StaminaBurnPerDamage.Value;
+
+        // Weapon properties (used by imported third-party weapons & custom calibers)
+        if (def.Properties.FireRate.HasValue && def.Properties.FireRate.Value > 0)
+            overrides.BFirerate = def.Properties.FireRate.Value;
+        if (def.Properties.RecoilForceUp.HasValue)
+            overrides.RecoilForceUp = def.Properties.RecoilForceUp.Value;
+        if (def.Properties.RecoilForceBack.HasValue)
+            overrides.RecoilForceBack = def.Properties.RecoilForceBack.Value;
+        if (!string.IsNullOrWhiteSpace(def.Properties.AmmoCaliber))
+            overrides.AmmoCaliber = def.Properties.AmmoCaliber.Trim();
+        if (!string.IsNullOrWhiteSpace(def.Properties.DefaultAmmoTpl) &&
+            ItemValidator.IsValidMongoId(def.Properties.DefaultAmmoTpl))
+            overrides.DefAmmo = new MongoId(def.Properties.DefaultAmmoTpl.Trim());
 
         if (resolvedPrefab != null) overrides.Prefab = resolvedPrefab;
         if (resolvedUsePrefab != null) overrides.UsePrefab = resolvedUsePrefab;
@@ -290,7 +304,69 @@ public sealed class CustomItemRegistrar : IOnLoad
             }
 
             ApplyContainerOverrides(createdTpl.Properties, def.Properties);
+            ApplyWeaponAndFilterOverrides(createdTpl.Properties, def.Properties);
             ApplyArmorOverrides(def, createdTpl.Properties);
+        }
+    }
+
+    private static void ApplyWeaponAndFilterOverrides(TemplateItemProperties props, ItemPropertiesConfig cfg)
+    {
+        // Chamber ammo filter override (e.g. custom caliber weapon)
+        if (cfg.ChamberAllowedAmmoTpls is { Count: > 0 } && props.Chambers != null)
+        {
+            var allowed = cfg.ChamberAllowedAmmoTpls
+                .Where(ItemValidator.IsValidMongoId)
+                .Select(id => new MongoId(id.Trim()))
+                .ToHashSet();
+            if (allowed.Count > 0)
+            {
+                foreach (var chamber in props.Chambers)
+                {
+                    var f = chamber?.Properties?.Filters?.FirstOrDefault();
+                    if (f != null) f.Filter = new HashSet<MongoId>(allowed);
+                }
+            }
+        }
+
+        // Cartridge ammo filter override (e.g. custom caliber magazine / drum)
+        if (cfg.CartridgeAllowedAmmoTpls is { Count: > 0 } && props.Cartridges != null)
+        {
+            var allowed = cfg.CartridgeAllowedAmmoTpls
+                .Where(ItemValidator.IsValidMongoId)
+                .Select(id => new MongoId(id.Trim()))
+                .ToHashSet();
+            if (allowed.Count > 0)
+            {
+                foreach (var cart in props.Cartridges)
+                {
+                    var f = cart?.Properties?.Filters?.FirstOrDefault();
+                    if (f != null) f.Filter = new HashSet<MongoId>(allowed);
+                }
+            }
+        }
+
+        // Per-slot filter overrides (e.g. custom mod_magazine list on custom weapon)
+        if (cfg.SlotFilterOverrides is { Count: > 0 } && props.Slots != null)
+        {
+            foreach (var slot in props.Slots)
+            {
+                if (string.IsNullOrWhiteSpace(slot?.Name)) continue;
+                var matchKey = cfg.SlotFilterOverrides.Keys.FirstOrDefault(k =>
+                    string.Equals(k, slot.Name, StringComparison.OrdinalIgnoreCase));
+                if (matchKey == null) continue;
+
+                var rawList = cfg.SlotFilterOverrides[matchKey];
+                if (rawList == null || rawList.Count == 0) continue;
+
+                var allowed = rawList
+                    .Where(ItemValidator.IsValidMongoId)
+                    .Select(id => new MongoId(id.Trim()))
+                    .ToHashSet();
+                if (allowed.Count == 0) continue;
+
+                var f = slot.Properties?.Filters?.FirstOrDefault();
+                if (f != null) f.Filter = new HashSet<MongoId>(allowed);
+            }
         }
     }
 
@@ -327,6 +403,27 @@ public sealed class CustomItemRegistrar : IOnLoad
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (validZones.Count > 0)
                 props.ArmorColliders = validZones;
+        }
+
+        // Safety guard: when turning a non-armored cap/mask/eyewear (ArmorType="None") into armored gear,
+        // ensure ArmorType, Durability, and ArmorMaterial are valid so the EFT client never hangs on profile load.
+        if (props.ArmorClass is > 0)
+        {
+            if (string.IsNullOrWhiteSpace(props.ArmorType) ||
+                props.ArmorType.Equals("None", StringComparison.OrdinalIgnoreCase))
+            {
+                props.ArmorType = "Light";
+            }
+            if ((props.MaxDurability ?? 0) <= 0)
+            {
+                props.MaxDurability = 100;
+                props.Durability = 100;
+            }
+            else if ((props.Durability ?? 0) <= 0)
+            {
+                props.Durability = props.MaxDurability;
+            }
+            props.ArmorMaterial ??= ArmorMaterial.UHMWPE;
         }
 
         // Auto-clone locked built-in soft armor inserts so editing insert armorClass/durability/material

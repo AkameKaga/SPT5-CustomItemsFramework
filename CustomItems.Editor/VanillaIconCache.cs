@@ -19,7 +19,7 @@ public sealed class VanillaIconCache
     private static HttpClient CreateHttpClient()
     {
         var c = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-        c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "SPT5-CustomItemsFramework/1.1.4");
+        c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "SPT5-CustomItemsFramework/1.1.5");
         return c;
     }
 

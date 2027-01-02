@@ -8,7 +8,7 @@ namespace CustomItems.Shared.Models;
 public static class SchemaConstants
 {
     public const int CurrentSchemaVersion = 1;
-    public const string FrameworkVersion = "1.1.4";
+    public const string FrameworkVersion = "1.1.5";
     public const string AkameKagaTraderId = "696900000000000000000001";
     public const int MaxAmmoStackSize = 1000;
     public const int MaxProjectileCount = 100;
@@ -155,6 +155,26 @@ public sealed class ItemPropertiesConfig
     public double? LightBleedingDelta { get; set; }
     /// <summary>重度出血概率增量 (HeavyBleedingDelta, 0-1)</summary>
     public double? HeavyBleedingDelta { get; set; }
+    /// <summary>命中体力消耗系数 (StaminaBurnPerDamage)</summary>
+    public double? StaminaBurnPerDamage { get; set; }
+
+    // 枪械 / 第三方导入高级覆写属性 (Weapons & Custom Filters)
+    /// <summary>射速 RPM (bFirerate)；null 表示沿用克隆源</summary>
+    public int? FireRate { get; set; }
+    /// <summary>垂直后坐力 (RecoilForceUp)；null 表示沿用克隆源</summary>
+    public double? RecoilForceUp { get; set; }
+    /// <summary>水平/后向后坐力 (RecoilForceBack)；null 表示沿用克隆源</summary>
+    public double? RecoilForceBack { get; set; }
+    /// <summary>武器口径 (ammoCaliber，如 Caliber545x39)；留空沿用克隆源</summary>
+    public string AmmoCaliber { get; set; } = string.Empty;
+    /// <summary>默认弹药模板 ID (defAmmo)；留空沿用克隆源</summary>
+    public string DefaultAmmoTpl { get; set; } = string.Empty;
+    /// <summary>弹膛允许装填弹药列表覆写 (Chambers[0] Filter)；留空沿用克隆源</summary>
+    public List<string> ChamberAllowedAmmoTpls { get; set; } = new();
+    /// <summary>弹匣允许装填弹药列表覆写 (Cartridges[0] Filter)；留空沿用克隆源</summary>
+    public List<string> CartridgeAllowedAmmoTpls { get; set; } = new();
+    /// <summary>按槽位名覆写配件过滤列表 (Slots[name] Filter，如 mod_magazine)；留空沿用克隆源</summary>
+    public Dictionary<string, List<string>> SlotFilterOverrides { get; set; } = new();
 
     // 容器专属属性 (Containers / Backpacks / Cases / Secure Containers)
     /// <summary>自定义内部格子宽度（列数 CellsH）；null 表示沿用克隆源</summary>

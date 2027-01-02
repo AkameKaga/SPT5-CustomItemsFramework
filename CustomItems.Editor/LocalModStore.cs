@@ -504,6 +504,32 @@ public sealed class LocalModStore
         return name;
     }
 
+    public AkameKagaTraderConfig LoadTraderConfig()
+    {
+        var path = Path.Combine(ConfigDir, "trader_config.json");
+        if (!File.Exists(path))
+        {
+            var def = new AkameKagaTraderConfig();
+            SaveTraderConfig(def);
+            return def;
+        }
+        try
+        {
+            return JsonSerializer.Deserialize<AkameKagaTraderConfig>(File.ReadAllText(path), JsonOpts) ?? new AkameKagaTraderConfig();
+        }
+        catch
+        {
+            return new AkameKagaTraderConfig();
+        }
+    }
+
+    public void SaveTraderConfig(AkameKagaTraderConfig cfg)
+    {
+        Directory.CreateDirectory(ConfigDir);
+        var path = Path.Combine(ConfigDir, "trader_config.json");
+        AtomicFileHelper.WriteAllTextAtomic(path, JsonSerializer.Serialize(cfg, JsonOpts));
+    }
+
     public bool AssetExists(string relativeUnderAssets)
     {
         var full = ResolveSafeAssetPath(relativeUnderAssets);
