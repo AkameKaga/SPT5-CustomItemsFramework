@@ -92,7 +92,7 @@ public sealed class LocalizationManager
         WriteIfMissingOrUpdateKeys(Path.Combine(_localesDir, "en-US.json"), BuildEnglishDefaults());
     }
 
-    private const string BuiltinPackVersion = "1.1.5-dev3";
+    private const string BuiltinPackVersion = "1.1.5";
 
     private static void WriteIfMissingOrUpdateKeys(string path, Dictionary<string, string> defaults)
     {

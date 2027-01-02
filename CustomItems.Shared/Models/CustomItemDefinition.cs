@@ -8,7 +8,7 @@ namespace CustomItems.Shared.Models;
 public static class SchemaConstants
 {
     public const int CurrentSchemaVersion = 1;
-    public const string FrameworkVersion = "1.1.5-dev";
+    public const string FrameworkVersion = "1.1.5";
     public const string AkameKagaTraderId = "696900000000000000000001";
     public const int MaxAmmoStackSize = 1000;
     public const int MaxProjectileCount = 100;

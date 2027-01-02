@@ -309,10 +309,7 @@ public partial class MainWindow : Window
 
         try
         {
-            var savedTheme = ThemeManager.LoadSavedTheme(_store.ModRoot);
-            ThemeManager.ApplyTheme(savedTheme);
             InitLanguageDropdown();
-            InitThemeDropdown();
             InitStaticDropdowns();
             BuildDamageEffectRows();
             BuildMapCheckboxes();
@@ -1293,7 +1290,6 @@ public partial class MainWindow : Window
         try
         {
             ApplyLocalizationToAll();
-            InitThemeDropdown();
             ApplyTraderSettingsLocale();
             InitStaticDropdowns();
             BuildDamageEffectRows();
@@ -2406,29 +2402,6 @@ public partial class MainWindow : Window
     private void OpenModFolder_Click(object sender, RoutedEventArgs e)
     {
         try { Process.Start(new ProcessStartInfo("explorer.exe", _store.ModRoot) { UseShellExecute = true }); } catch { }
-    }
-
-    private bool _suppressThemeChange;
-
-    private void InitThemeDropdown()
-    {
-        _suppressThemeChange = true;
-        try
-        {
-            CmbTheme.ItemsSource = ThemeManager.Presets.Select(p => _isEnglish ? p.LabelEn : p.LabelCh).ToList();
-            int idx = Array.FindIndex(ThemeManager.Presets, p => p.Key.Equals(ThemeManager.CurrentThemeKey, StringComparison.OrdinalIgnoreCase));
-            CmbTheme.SelectedIndex = idx >= 0 ? idx : 0;
-        }
-        finally { _suppressThemeChange = false; }
-    }
-
-    private void CmbTheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_suppressThemeChange || CmbTheme.SelectedIndex < 0 || CmbTheme.SelectedIndex >= ThemeManager.Presets.Length)
-            return;
-        var preset = ThemeManager.Presets[CmbTheme.SelectedIndex];
-        ThemeManager.ApplyTheme(preset.Key, _store.ModRoot);
-        SetToast(_isEnglish ? $"Theme switched: {preset.LabelEn}" : $"已切换{preset.LabelCh}", false);
     }
 
     private void ApplyTraderSettingsLocale()
