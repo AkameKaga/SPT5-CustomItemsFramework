@@ -137,7 +137,11 @@ public sealed class LocalizationManager
     {
         try
         {
-            File.WriteAllText(_settingsPath, JsonSerializer.Serialize(new Dictionary<string, string> { ["language"] = code }, JsonOpts));
+            Dictionary<string, string> dict = new();
+            if (File.Exists(_settingsPath))
+                dict = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(_settingsPath)) ?? new();
+            dict["language"] = code;
+            File.WriteAllText(_settingsPath, JsonSerializer.Serialize(dict, JsonOpts));
         }
         catch { }
     }

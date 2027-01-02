@@ -309,13 +309,17 @@ public partial class MainWindow : Window
 
         try
         {
+            var savedTheme = ThemeManager.LoadSavedTheme(_store.ModRoot);
+            ThemeManager.ApplyTheme(savedTheme);
             InitLanguageDropdown();
+            InitThemeDropdown();
             InitStaticDropdowns();
             BuildDamageEffectRows();
             BuildMapCheckboxes();
             BuildContainerCategoryCheckboxes();
             BuildArmorZoneCheckboxes();
             ApplyLocalizationToAll();
+            ApplyTraderSettingsLocale();
 
             // Track ONLY genuine user interactions (must be visible AND have keyboard focus or mouse over;
             // prevents WPF async TabItem / PART_EditableTextBox template initialization from tripping dirty state!)
@@ -703,6 +707,8 @@ public partial class MainWindow : Window
     private void ItemListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_suppressListSelect) return;
+        if (TraderSettingsView.Visibility == Visibility.Visible)
+            ShowTraderSettingsView(false);
         if (ItemListBox.SelectedItem is SidebarItemVm vm)
         {
             if (_current != null && !_isNew && vm.Item.Id.Equals(_current.Id, StringComparison.OrdinalIgnoreCase))
@@ -1287,6 +1293,8 @@ public partial class MainWindow : Window
         try
         {
             ApplyLocalizationToAll();
+            InitThemeDropdown();
+            ApplyTraderSettingsLocale();
             InitStaticDropdowns();
             BuildDamageEffectRows();
             BuildMapCheckboxes();
@@ -2400,133 +2408,122 @@ public partial class MainWindow : Window
         try { Process.Start(new ProcessStartInfo("explorer.exe", _store.ModRoot) { UseShellExecute = true }); } catch { }
     }
 
+    private bool _suppressThemeChange;
+
+    private void InitThemeDropdown()
+    {
+        _suppressThemeChange = true;
+        try
+        {
+            CmbTheme.ItemsSource = ThemeManager.Presets.Select(p => _isEnglish ? p.LabelEn : p.LabelCh).ToList();
+            int idx = Array.FindIndex(ThemeManager.Presets, p => p.Key.Equals(ThemeManager.CurrentThemeKey, StringComparison.OrdinalIgnoreCase));
+            CmbTheme.SelectedIndex = idx >= 0 ? idx : 0;
+        }
+        finally { _suppressThemeChange = false; }
+    }
+
+    private void CmbTheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressThemeChange || CmbTheme.SelectedIndex < 0 || CmbTheme.SelectedIndex >= ThemeManager.Presets.Length)
+            return;
+        var preset = ThemeManager.Presets[CmbTheme.SelectedIndex];
+        ThemeManager.ApplyTheme(preset.Key, _store.ModRoot);
+        SetToast(_isEnglish ? $"Theme switched: {preset.LabelEn}" : $"已切换{preset.LabelCh}", false);
+    }
+
+    private void ApplyTraderSettingsLocale()
+    {
+        bool en = _isEnglish;
+        TxtTraderViewTitle.Text = en ? "Independent Trader Settings — AkameKaga" : "独立商人设置 — AkameKaga";
+        TxtTraderViewSub.Text = en
+            ? "Configure built-in trader AkameKaga services (saved to config/trader_config.json, restart SPT.Server to apply)."
+            : "配置内置独立商人 AkameKaga 的保险、精修与稀有附魔开关（保存至 config/trader_config.json，重启 SPT.Server 生效）。";
+        BtnBackToItems.Content = en ? "← Back to Item Editor" : "← 返回物品编辑";
+        TxtTraderInsHeader.Text = en ? "Insurance Settings" : "保险服务设置 (Insurance)";
+        ChkTraderIns.Content = en ? "Enable Insurance Service" : "开启保险服务";
+        ChkTraderIns100.Content = en ? "100% Insurance Return Chance (off = 85%)" : "开启 100% 回保率（关闭则按 85%）";
+        ChkTraderInsAllMaps.Content = en ? "Enable All-Map Insurance (incl. Labs / Labyrinth / etc.)" : "开启全地图投保/回保（含实验室、迷宫、破冰船等原版禁保地图）";
+        TxtTraderRepairHeader.Text = en ? "Repair & Rare Enchantment Settings" : "精修与稀有附魔设置 (Repair & Enchantments)";
+        ChkTraderRepair.Content = en ? "Enable Repair Service (weapons, armor, helmets, plates)" : "开启精修服务（全品类武器/护甲/头盔/插板）";
+        ChkTraderEnchant.Content = en ? "Enable Rare Repair Enchantments (AkameKaga only, 100% Rare)" : "开启精修稀有附魔（仅对 AkameKaga 生效，100% 必出稀有附魔：武器降散布/防故障、护甲减伤）";
+        LblTraderQuality.Text = en ? "Repair Quality (lower = less max durability wear, Mechanic=0.7, default=0.1)" : "维修质量（越小损耗越低，机械师=0.7，推荐 0.1）";
+        LblTraderPriceCoef.Text = en ? "Repair Price Coef (Mechanic=320, default=500)" : "维修价格系数（机械师=320，推荐 500）";
+        BtnTraderReset.Content = en ? "Reset Defaults" : "恢复默认";
+        BtnTraderSave.Content = en ? "Save Trader Settings" : "保存商人设置";
+    }
+
+    private void BindTraderConfigToView(AkameKagaTraderConfig cfg)
+    {
+        ChkTraderIns.IsChecked = cfg.EnableInsurance;
+        ChkTraderIns100.IsChecked = cfg.Insurance100Percent;
+        ChkTraderInsAllMaps.IsChecked = cfg.EnableAllMapInsurance;
+        ChkTraderRepair.IsChecked = cfg.EnableRepair;
+        ChkTraderEnchant.IsChecked = cfg.EnableRepairEnchantment;
+        TxtTraderRepairQuality.Text = cfg.RepairQuality.ToString("0.##", CultureInfo.InvariantCulture);
+        TxtTraderRepairPriceCoef.Text = cfg.RepairPriceCoefficient.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void ShowTraderSettingsView(bool show)
+    {
+        if (show)
+        {
+            BindTraderConfigToView(_store.LoadTraderConfig());
+            ApplyTraderSettingsLocale();
+            MainTabs.Visibility = Visibility.Collapsed;
+            TraderSettingsView.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            TraderSettingsView.Visibility = Visibility.Collapsed;
+            MainTabs.Visibility = Visibility.Visible;
+        }
+    }
+
     private void OpenTraderSettings_Click(object sender, RoutedEventArgs e)
     {
-        var cfg = _store.LoadTraderConfig();
+        bool currentlyOpen = TraderSettingsView.Visibility == Visibility.Visible;
+        ShowTraderSettingsView(!currentlyOpen);
+    }
+
+    private void CloseTraderSettings_Click(object sender, RoutedEventArgs e) => ShowTraderSettingsView(false);
+
+    private void ResetTraderSettings_Click(object sender, RoutedEventArgs e)
+    {
+        BindTraderConfigToView(new AkameKagaTraderConfig());
+        SetToast(_isEnglish ? "Reset trader settings to defaults (click Save to apply)." : "已重置为默认参数（点击「保存商人设置」写入文件）。", false);
+    }
+
+    private void SaveTraderSettings_Click(object sender, RoutedEventArgs e)
+    {
         bool en = _isEnglish;
-
-        var win = new Window
+        if (!double.TryParse(TxtTraderRepairQuality.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var q) || q < 0.01 || q > 2.0)
         {
-            Owner = this,
-            Title = en ? "Independent Trader Settings (AkameKaga)" : "独立商人设置（AkameKaga）",
-            Width = 480,
-            SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ResizeMode = ResizeMode.NoResize,
-            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F1318")),
-            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E6EDF3"))
+            MessageBox.Show(en ? "Repair Quality must be between 0.01 and 2.0." : "维修质量必须在 0.01 ~ 2.0 之间。", en ? "Validation Error" : "校验失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (!int.TryParse(TxtTraderRepairPriceCoef.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var pc) || pc < 0 || pc > 2000)
+        {
+            MessageBox.Show(en ? "Repair Price Coef must be between 0 and 2000." : "维修价格系数必须在 0 ~ 2000 之间。", en ? "Validation Error" : "校验失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var cfg = new AkameKagaTraderConfig
+        {
+            EnableInsurance = ChkTraderIns.IsChecked == true,
+            Insurance100Percent = ChkTraderIns100.IsChecked == true,
+            EnableAllMapInsurance = ChkTraderInsAllMaps.IsChecked == true,
+            EnableRepair = ChkTraderRepair.IsChecked == true,
+            EnableRepairEnchantment = ChkTraderEnchant.IsChecked == true,
+            RepairQuality = q,
+            RepairPriceCoefficient = pc
         };
+        _store.SaveTraderConfig(cfg);
 
-        var root = new StackPanel { Margin = new Thickness(18) };
-        root.Children.Add(new TextBlock
-        {
-            Text = en
-                ? "Configure built-in trader AkameKaga services (config/trader_config.json). Restart SPT.Server to apply."
-                : "配置内置独立商人 AkameKaga 的保险、精修与附魔开关（保存至 config/trader_config.json，重启服务端生效）。",
-            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#94A3B8")),
-            FontSize = 12,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 14)
-        });
-
-        CheckBox MakeChk(string text, bool isChecked) => new()
-        {
-            Content = text,
-            IsChecked = isChecked,
-            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E6EDF3")),
-            FontSize = 13,
-            Margin = new Thickness(0, 0, 0, 10)
-        };
-
-        var chkIns = MakeChk(en ? "Enable Insurance Service" : "开启保险服务", cfg.EnableInsurance);
-        var chkIns100 = MakeChk(en ? "100% Insurance Return Chance (off = 85%)" : "开启 100% 回保率（关闭则按 85%）", cfg.Insurance100Percent);
-        var chkInsAllMaps = MakeChk(en ? "Enable All-Map Insurance (incl. Labs / Labyrinth / etc.)" : "开启全地图投保/回保（含实验室、迷宫、破冰船等）", cfg.EnableAllMapInsurance);
-        var chkRepair = MakeChk(en ? "Enable Repair Service" : "开启精修服务", cfg.EnableRepair);
-        var chkEnchant = MakeChk(en ? "Enable Rare Repair Enchantments (AkameKaga only, 100% Rare)" : "开启精修稀有附魔（仅对 AkameKaga 生效，100% 必出稀有附魔）", cfg.EnableRepairEnchantment);
-
-        root.Children.Add(chkIns);
-        root.Children.Add(chkIns100);
-        root.Children.Add(chkInsAllMaps);
-        root.Children.Add(new Border { Height = 1, Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#25303E")), Margin = new Thickness(0, 4, 0, 12) });
-        root.Children.Add(chkRepair);
-        root.Children.Add(chkEnchant);
-
-        var numGrid = new Grid { Margin = new Thickness(0, 4, 0, 14) };
-        numGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        numGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
-        numGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-        var p1 = new StackPanel();
-        p1.Children.Add(new TextBlock
-        {
-            Text = en ? "Repair Quality (lower = less wear, Mechanic=0.7)" : "维修质量（越小损耗越低，机械师=0.7）",
-            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#94A3B8")),
-            FontSize = 11.5,
-            Margin = new Thickness(0, 0, 0, 4)
-        });
-        var txtQuality = new TextBox { Text = cfg.RepairQuality.ToString("0.##", CultureInfo.InvariantCulture) };
-        p1.Children.Add(txtQuality);
-        Grid.SetColumn(p1, 0);
-        numGrid.Children.Add(p1);
-
-        var p2 = new StackPanel();
-        p2.Children.Add(new TextBlock
-        {
-            Text = en ? "Repair Price Coef (Mechanic=320)" : "维修价格系数（机械师=320，推荐 500）",
-            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#94A3B8")),
-            FontSize = 11.5,
-            Margin = new Thickness(0, 0, 0, 4)
-        });
-        var txtPriceCoef = new TextBox { Text = cfg.RepairPriceCoefficient.ToString(CultureInfo.InvariantCulture) };
-        p2.Children.Add(txtPriceCoef);
-        Grid.SetColumn(p2, 2);
-        numGrid.Children.Add(p2);
-        root.Children.Add(numGrid);
-
-        var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        var btnCancel = new Button { Content = en ? "Cancel" : "取消", Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(0, 0, 8, 0) };
-        var btnSave = new Button
-        {
-            Content = en ? "Save Settings" : "保存设置",
-            Style = (Style)FindResource("PrimaryBtn"),
-            Padding = new Thickness(18, 6, 18, 6)
-        };
-        btnCancel.Click += (_, _) => win.Close();
-        btnSave.Click += (_, _) =>
-        {
-            if (!double.TryParse(txtQuality.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var q) || q < 0.01 || q > 2.0)
-            {
-                MessageBox.Show(en ? "Repair Quality must be between 0.01 and 2.0." : "维修质量必须在 0.01 ~ 2.0 之间。", "校验失败", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            if (!int.TryParse(txtPriceCoef.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var pc) || pc < 0 || pc > 2000)
-            {
-                MessageBox.Show(en ? "Repair Price Coef must be between 0 and 2000." : "维修价格系数必须在 0 ~ 2000 之间。", "校验失败", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            cfg.EnableInsurance = chkIns.IsChecked == true;
-            cfg.Insurance100Percent = chkIns100.IsChecked == true;
-            cfg.EnableAllMapInsurance = chkInsAllMaps.IsChecked == true;
-            cfg.EnableRepair = chkRepair.IsChecked == true;
-            cfg.EnableRepairEnchantment = chkEnchant.IsChecked == true;
-            cfg.RepairQuality = q;
-            cfg.RepairPriceCoefficient = pc;
-            _store.SaveTraderConfig(cfg);
-
-            var ts = DateTime.Now.ToString("HH:mm:ss");
-            ShowSaveSuccessBadge(ts, 0);
-            SetToast(en
-                ? $"[{ts}] AkameKaga trader settings saved! Restart SPT.Server to apply."
-                : $"[{ts}] 独立商人 AkameKaga 设置已保存！重启 SPT.Server.exe 后生效。", false);
-            win.Close();
-        };
-        btnRow.Children.Add(btnCancel);
-        btnRow.Children.Add(btnSave);
-        root.Children.Add(btnRow);
-
-        win.Content = root;
-        win.ShowDialog();
+        var ts = DateTime.Now.ToString("HH:mm:ss");
+        ShowSaveSuccessBadge(ts, 0);
+        SetToast(en
+            ? $"[{ts}] AkameKaga trader settings saved! Restart SPT.Server to apply."
+            : $"[{ts}] 独立商人 AkameKaga 设置已保存！重启 SPT.Server.exe 后生效。", false);
     }
 
     private void OpenDiagnostics_Click(object sender, RoutedEventArgs e)

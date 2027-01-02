@@ -8,7 +8,7 @@
         WindowStyle="None" ResizeMode="CanResize"
         StateChanged="Window_StateChanged"
         Closing="Window_Closing"
-        Background="{StaticResource BgBrush}">
+        Background="{DynamicResource BgBrush}">
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="46" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0"/>
     </shell:WindowChrome.WindowChrome>
@@ -63,7 +63,7 @@
             </Setter>
         </Style>
     </Window.Resources>
-    <Border x:Name="WindowOuterBorder" BorderBrush="#26303D" BorderThickness="1" Background="{StaticResource BgBrush}">
+    <Border x:Name="WindowOuterBorder" BorderBrush="{DynamicResource BorderBrushDark}" BorderThickness="1" Background="{DynamicResource BgBrush}">
     <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
             <RowDefinition Height="46"/>
@@ -71,21 +71,21 @@
             <RowDefinition Height="48"/>
         </Grid.RowDefinitions>
 
-        <!-- Custom Dark Title Bar & Header -->
-        <Border Grid.Row="0" Background="#0B0E12" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,0,0,1" Padding="14,0,0,0">
+        <!-- Custom Title Bar & Header -->
+        <Border Grid.Row="0" Background="{DynamicResource HeaderBgBrush}" BorderBrush="{DynamicResource BorderBrushDark}" BorderThickness="0,0,0,1" Padding="14,0,0,0">
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Image Source="pack://application:,,,/app_icon.png" Width="22" Height="22" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
-                    <TextBlock Text="CUSTOM ITEMS FRAMEWORK" Foreground="{StaticResource AccentBrush}" FontWeight="Bold" FontSize="14.5" VerticalAlignment="Center"/>
-                    <TextBlock Tag="loc:app_subtitle" Text="" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center"/>
+                    <TextBlock Text="CUSTOM ITEMS FRAMEWORK" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="14.5" VerticalAlignment="Center"/>
+                    <TextBlock Tag="loc:app_subtitle" Text="" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <TextBlock x:Name="HeaderStatusText" Text="" Foreground="{StaticResource OkBrush}" FontSize="12" Margin="0,0,14,0" VerticalAlignment="Center"/>
-                    <Button Tag="loc:btn_trader_settings" Click="OpenTraderSettings_Click" VerticalAlignment="Center" Height="28" Margin="0,0,8,0" Padding="12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+                    <TextBlock x:Name="HeaderStatusText" Text="" Foreground="{DynamicResource OkBrush}" FontSize="12" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                    <Button x:Name="BtnTraderSettings" Tag="loc:btn_trader_settings" Click="OpenTraderSettings_Click" VerticalAlignment="Center" Height="28" Margin="0,0,8,0" Padding="12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
                     <Button x:Name="BtnDiagLogs" Tag="loc:btn_logs" Click="OpenDiagnostics_Click" VerticalAlignment="Center" Height="28" Margin="0,0,8,0" Padding="12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
                     <Button Tag="loc:btn_open_mod" Click="OpenModFolder_Click" VerticalAlignment="Center" Height="28" Margin="0,0,8,0" Padding="12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
                     <Button Tag="loc:btn_reload" Click="ReloadAll_Click" VerticalAlignment="Center" Height="28" Margin="0,0,14,0" Padding="12,0" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
-                    <Border Width="1" Height="18" Background="#25303E" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <Border Width="1" Height="18" Background="{DynamicResource BorderBrushDark}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                     <Button Content="─" ToolTip="最小化 / Minimize" Style="{StaticResource TitleBarBtn}" Click="MinimizeWindow_Click"/>
                     <Button x:Name="BtnMaxRestore" Content="☐" ToolTip="最大化 / Maximize" Style="{StaticResource TitleBarBtn}" Click="MaxRestoreWindow_Click"/>
                     <Button Content="✕" ToolTip="关闭 / Close" Style="{StaticResource TitleBarCloseBtn}" Click="CloseWindow_Click"/>
@@ -101,7 +101,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Left Sidebar -->
-            <Border Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,0,1,0">
+            <Border Grid.Column="0" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrushDark}" BorderThickness="0,0,1,0">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -138,16 +138,16 @@
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ListBoxItem">
-                                            <Border x:Name="bd" Background="#1D242E" BorderBrush="Transparent" BorderThickness="1" CornerRadius="7" Padding="8">
+                                            <Border x:Name="bd" Background="{DynamicResource ListItemBgBrush}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="7" Padding="8">
                                                 <ContentPresenter/>
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsSelected" Value="True">
-                                                    <Setter TargetName="bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                                                    <Setter TargetName="bd" Property="Background" Value="#252E3A"/>
+                                                    <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                    <Setter TargetName="bd" Property="Background" Value="{DynamicResource ListItemSelectedBgBrush}"/>
                                                 </Trigger>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="bd" Property="BorderBrush" Value="#3D4A5D"/>
+                                                    <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource BorderBrushDark}"/>
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -162,12 +162,12 @@
                                         <ColumnDefinition Width="44"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Border Grid.Column="0" Width="40" Height="40" CornerRadius="6" Background="#0D1117" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1">
+                                    <Border Grid.Column="0" Width="40" Height="40" CornerRadius="6" Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource BorderBrushDark}" BorderThickness="1">
                                         <Image Source="{Binding Thumbnail}" Stretch="Uniform" Margin="2"/>
                                     </Border>
                                     <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding DisplayTitle}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Text="{Binding Subtitle}" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,2,0,0"/>
+                                        <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </Grid>
                             </DataTemplate>
@@ -177,7 +177,7 @@
             </Border>
 
             <!-- Right Tabbed Editor -->
-            <TabControl x:Name="MainTabs" Grid.Column="1" Background="{StaticResource BgBrush}">
+            <TabControl x:Name="MainTabs" Grid.Column="1" Background="{DynamicResource BgBrush}">
                 <!-- A. Basic Info -->
                 <TabItem x:Name="TabBasic" Tag="loc:tab_a">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
@@ -189,20 +189,20 @@
                                         <CheckBox x:Name="ChkEnabled" Tag="loc:chk_enabled" HorizontalAlignment="Right"/>
                                     </DockPanel>
 
-                                    <Border Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,12">
+                                    <Border Background="#11161D" BorderBrush="{DynamicResource BorderBrushDark}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,12">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="64"/>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Width="56" Height="56" CornerRadius="6" Background="#0A0D12" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1">
+                                            <Border Grid.Column="0" Width="56" Height="56" CornerRadius="6" Background="#0A0D12" BorderBrush="{DynamicResource BorderBrushDark}" BorderThickness="1">
                                                 <Image x:Name="ImgCloneSourceIcon" Stretch="Uniform" Margin="3"/>
                                             </Border>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0">
-                                                <TextBlock Tag="loc:lbl_clone_hint" Foreground="{StaticResource MutedBrush}" FontSize="11.5"/>
+                                                <TextBlock Tag="loc:lbl_clone_hint" Foreground="{DynamicResource MutedBrush}" FontSize="11.5"/>
                                                 <TextBlock x:Name="TxtCloneSourceName" Text="" FontWeight="SemiBold" FontSize="14" Margin="0,3,0,0"/>
-                                                <TextBlock x:Name="TxtCloneSourceSub" Text="" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,2,0,0"/>
+                                                <TextBlock x:Name="TxtCloneSourceSub" Text="" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,2,0,0"/>
                                             </StackPanel>
                                             <Button Grid.Column="2" Tag="loc:btn_pick_vanilla" Style="{StaticResource PrimaryBtn}" VerticalAlignment="Center" Click="PickCloneTpl_Click"/>
                                         </Grid>
@@ -308,13 +308,13 @@
                                         <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_heat_factor" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtModHeatFactor" TextChanged="TxtModHeatFactor_TextChanged"/></StackPanel>
                                         <StackPanel><TextBlock Tag="loc:lbl_cool_factor" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtModCoolFactor"/></StackPanel>
                                     </UniformGrid>
-                                    <Border Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,14,0,0">
+                                    <Border Background="#11161D" BorderBrush="{DynamicResource BorderBrushDark}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,14,0,0">
                                         <StackPanel>
                                             <DockPanel Margin="0,0,0,6">
-                                                <TextBlock Tag="loc:sec_extra_muzzle_compat" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center"/>
+                                                <TextBlock Tag="loc:sec_extra_muzzle_compat" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center"/>
                                                 <Button Tag="loc:btn_add_compat_muzzle" Style="{StaticResource PrimaryBtn}" Click="AddExtraCompatMuzzle_Click" HorizontalAlignment="Right" Padding="10,4"/>
                                             </DockPanel>
-                                            <TextBlock Tag="loc:lbl_extra_muzzle_hint" Foreground="{StaticResource MutedBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                            <TextBlock Tag="loc:lbl_extra_muzzle_hint" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                             <StackPanel x:Name="ExtraCompatMuzzlesPanel"/>
                                         </StackPanel>
                                     </Border>
@@ -366,7 +366,7 @@
                                                 <Button Tag="loc:btn_select_none" Click="ContainerSelectNone_Click" Padding="10,4"/>
                                             </StackPanel>
                                         </DockPanel>
-                                        <Border Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="6" Padding="10">
+                                        <Border Background="#11161D" BorderBrush="{DynamicResource BorderBrushDark}" BorderThickness="1" CornerRadius="6" Padding="10">
                                             <WrapPanel x:Name="ContainerAllowedPanel"/>
                                         </Border>
                                     </StackPanel>
@@ -392,9 +392,9 @@
                                         <StackPanel><TextBlock Tag="loc:lbl_ergo_pen" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtErgoPenalty"/></StackPanel>
                                     </UniformGrid>
 
-                                    <Border Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,12">
+                                    <Border Background="#11161D" BorderBrush="{DynamicResource BorderBrushDark}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,12">
                                         <StackPanel>
-                                            <TextBlock Tag="loc:sec_armor_zones" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"/>
+                                            <TextBlock Tag="loc:sec_armor_zones" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"/>
                                             <WrapPanel Margin="0,6,0,10">
                                                 <Button Tag="loc:btn_zone_head" Click="ArmorZonePresetHead_Click" Padding="10,4" Margin="0,0,6,4"/>
                                                 <Button Tag="loc:btn_zone_torso" Click="ArmorZonePresetTorso_Click" Padding="10,4" Margin="0,0,6,4"/>
@@ -405,13 +405,13 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <Border x:Name="BoxSoftArmorInserts" Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="6" Padding="12">
+                                    <Border x:Name="BoxSoftArmorInserts" Background="#11161D" BorderBrush="{DynamicResource BorderBrushDark}" BorderThickness="1" CornerRadius="6" Padding="12">
                                         <StackPanel>
                                             <DockPanel Margin="0,0,0,8">
-                                                <TextBlock Tag="loc:sec_armor_inserts" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center"/>
+                                                <TextBlock Tag="loc:sec_armor_inserts" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center"/>
                                                 <Button Tag="loc:btn_apply_uniform_insert" Click="ApplyUniformInserts_Click" HorizontalAlignment="Right" Padding="10,4"/>
                                             </DockPanel>
-                                            <TextBlock Tag="loc:lbl_insert_hint" Foreground="{StaticResource MutedBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                            <TextBlock Tag="loc:lbl_insert_hint" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
                                             <UniformGrid Columns="3" Margin="0,0,0,10">
                                                 <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_ins_uni_cls" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtInsUniClass"/></StackPanel>
                                                 <StackPanel Margin="0,0,10,0"><TextBlock Tag="loc:lbl_ins_uni_dur" Style="{StaticResource FieldLabel}"/><TextBox x:Name="TxtInsUniDur"/></StackPanel>
@@ -465,22 +465,22 @@
                             <Border Style="{StaticResource CardBorder}">
                                 <StackPanel>
                                     <TextBlock Tag="loc:sec_vanilla_anim" Style="{StaticResource SectionTitle}"/>
-                                    <TextBlock Tag="loc:lbl_vanilla_anim_desc" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                                    <TextBlock Tag="loc:lbl_vanilla_anim_desc" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12"/>
 
-                                    <Border x:Name="BoxAnimRefCard" Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="8" Padding="12">
+                                    <Border x:Name="BoxAnimRefCard" Background="#11161D" BorderBrush="{DynamicResource BorderBrushDark}" BorderThickness="1" CornerRadius="8" Padding="12">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="64"/>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Width="56" Height="56" CornerRadius="6" Background="#0A0D12" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1">
+                                            <Border Grid.Column="0" Width="56" Height="56" CornerRadius="6" Background="#0A0D12" BorderBrush="{DynamicResource BorderBrushDark}" BorderThickness="1">
                                                 <Image x:Name="ImgAnimRefIcon" Stretch="Uniform" Margin="3"/>
                                             </Border>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0">
-                                                <TextBlock Tag="loc:lbl_anim_cur" Foreground="{StaticResource MutedBrush}" FontSize="11.5"/>
+                                                <TextBlock Tag="loc:lbl_anim_cur" Foreground="{DynamicResource MutedBrush}" FontSize="11.5"/>
                                                 <TextBlock x:Name="TxtAnimRefName" Text="" FontWeight="SemiBold" FontSize="14" Margin="0,3,0,0"/>
-                                                <TextBlock x:Name="TxtAnimRefSub" Text="" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,2,0,0"/>
+                                                <TextBlock x:Name="TxtAnimRefSub" Text="" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,2,0,0"/>
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button Tag="loc:btn_reset_default" Click="ClearAnimRef_Click" Margin="0,0,6,0"/>
@@ -489,7 +489,7 @@
                                         </Grid>
                                     </Border>
 
-                                    <TextBlock Tag="loc:lbl_adv_tip" Foreground="{StaticResource MutedBrush}" FontSize="11.5" Margin="0,12,0,0"/>
+                                    <TextBlock Tag="loc:lbl_adv_tip" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" Margin="0,12,0,0"/>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -540,19 +540,19 @@
                             <Border x:Name="BoxVisualRefCard" Style="{StaticResource CardBorder}">
                                 <StackPanel>
                                     <TextBlock Tag="loc:lbl_visual_cur" Style="{StaticResource SectionTitle}"/>
-                                    <Border Background="#11161D" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="8" Padding="12">
+                                    <Border Background="#11161D" BorderBrush="{DynamicResource BorderBrushDark}" BorderThickness="1" CornerRadius="8" Padding="12">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="64"/>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Width="56" Height="56" CornerRadius="6" Background="#0A0D12" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1">
+                                            <Border Grid.Column="0" Width="56" Height="56" CornerRadius="6" Background="#0A0D12" BorderBrush="{DynamicResource BorderBrushDark}" BorderThickness="1">
                                                 <Image x:Name="ImgVisualRefIcon" Stretch="Uniform" Margin="3"/>
                                             </Border>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0">
                                                 <TextBlock x:Name="TxtVisualRefName" Text="" FontWeight="SemiBold" FontSize="14"/>
-                                                <TextBlock x:Name="TxtVisualRefSub" Text="" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,3,0,0"/>
+                                                <TextBlock x:Name="TxtVisualRefSub" Text="" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0"/>
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button Tag="loc:btn_reset_default" Click="ClearVisualRef_Click" Margin="0,0,6,0"/>
@@ -571,7 +571,7 @@
                                             <ColumnDefinition Width="290"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <Border Grid.Column="0" Height="210" Background="#090C10" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="1" CornerRadius="8"
+                                        <Border Grid.Column="0" Height="210" Background="#090C10" BorderBrush="{DynamicResource BorderBrushDark}" BorderThickness="1" CornerRadius="8"
                                                 MouseLeftButtonDown="Viewport_MouseDown" MouseMove="Viewport_MouseMove" MouseLeftButtonUp="Viewport_MouseUp">
                                             <Viewport3D x:Name="ObjViewport">
                                                 <Viewport3D.Camera>
@@ -665,14 +665,60 @@
                     </ScrollViewer>
                 </TabItem>
             </TabControl>
+
+            <!-- Inline Independent Trader Settings View (replaces popup dialog) -->
+            <ScrollViewer x:Name="TraderSettingsView" Grid.Column="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Background="{DynamicResource BgBrush}" Padding="20">
+                <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+                    <DockPanel Margin="0,0,0,14">
+                        <Button x:Name="BtnBackToItems" DockPanel.Dock="Right" Content="← 返回物品编辑" Click="CloseTraderSettings_Click" Padding="14,6"/>
+                        <StackPanel>
+                            <TextBlock x:Name="TxtTraderViewTitle" Text="独立商人设置 — AkameKaga" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
+                            <TextBlock x:Name="TxtTraderViewSub" Text="配置内置独立商人 AkameKaga 的保险、精修与稀有附魔开关（保存至 config/trader_config.json，重启 SPT.Server 生效）。" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <Border Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock x:Name="TxtTraderInsHeader" Text="保险服务设置 (Insurance)" Style="{StaticResource SectionTitle}"/>
+                            <CheckBox x:Name="ChkTraderIns" Content="开启保险服务" Margin="0,0,0,10"/>
+                            <CheckBox x:Name="ChkTraderIns100" Content="开启 100% 回保率（关闭则按 85%）" Margin="0,0,0,10"/>
+                            <CheckBox x:Name="ChkTraderInsAllMaps" Content="开启全地图投保/回保（含实验室、迷宫、破冰船等原版禁保地图）" Margin="0,0,0,2"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock x:Name="TxtTraderRepairHeader" Text="精修与稀有附魔设置 (Repair &amp; Enchantments)" Style="{StaticResource SectionTitle}"/>
+                            <CheckBox x:Name="ChkTraderRepair" Content="开启精修服务（全品类武器/护甲/头盔/插板）" Margin="0,0,0,10"/>
+                            <CheckBox x:Name="ChkTraderEnchant" Content="开启精修稀有附魔（仅对 AkameKaga 生效，100% 必出稀有附魔：武器降散布/防故障、护甲减伤）" Margin="0,0,0,14"/>
+                            <UniformGrid Columns="2">
+                                <StackPanel Margin="0,0,14,0">
+                                    <TextBlock x:Name="LblTraderQuality" Text="维修质量（越小损耗越低，机械师=0.7，推荐 0.1）" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="TxtTraderRepairQuality"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock x:Name="LblTraderPriceCoef" Text="维修价格系数（机械师=320，推荐 500）" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="TxtTraderRepairPriceCoef"/>
+                                </StackPanel>
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
+                        <Button x:Name="BtnTraderReset" Content="恢复默认" Click="ResetTraderSettings_Click" Margin="0,0,10,0" Padding="14,7"/>
+                        <Button x:Name="BtnTraderSave" Content="保存商人设置" Style="{StaticResource PrimaryBtn}" Click="SaveTraderSettings_Click" Padding="20,7"/>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
         </Grid>
 
-        <!-- Footer with bottom-left Language Dropdown (extensible via locales/*.json) -->
-        <Border Grid.Row="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrushDark}" BorderThickness="0,1,0,0" Padding="14,0">
+        <!-- Footer with bottom-left Language & Theme Dropdowns -->
+        <Border Grid.Row="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrushDark}" BorderThickness="0,1,0,0" Padding="14,0">
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <ComboBox x:Name="CmbLanguage" Width="135" Margin="0,0,12,0" SelectionChanged="CmbLanguage_SelectionChanged" ToolTip="语言包目录：CustomItemsFramework/locales/*.json"/>
-                    <TextBlock x:Name="FooterToast" Text="" Foreground="{StaticResource MutedBrush}" FontSize="12"/>
+                    <ComboBox x:Name="CmbLanguage" Width="120" Margin="0,0,8,0" SelectionChanged="CmbLanguage_SelectionChanged" ToolTip="语言包目录：CustomItemsFramework/locales/*.json"/>
+                    <ComboBox x:Name="CmbTheme" Width="168" Margin="0,0,12,0" SelectionChanged="CmbTheme_SelectionChanged" ToolTip="切换界面皮肤（塔科夫暗金 / 终末地风格）"/>
+                    <TextBlock x:Name="FooterToast" Text="" Foreground="{DynamicResource MutedBrush}" FontSize="12"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Border x:Name="SaveStatusBadge" Visibility="Collapsed" Background="#132A1F" BorderBrush="#22C55E" BorderThickness="1" CornerRadius="5" Padding="10,4" Margin="0,0,12,0" VerticalAlignment="Center">
