@@ -67,29 +67,29 @@ public static class ThemeManager
             ["DangerBorderBrush"] = "#FCA5A5",
             ["OkBrush"] = "#15803D"
         }),
-        new("endfield_dark", "皮肤：终末地·塔卫二暗黑", "Theme: Endfield Dark", new Dictionary<string, string>
+        new("endfield_dark", "皮肤：终末地·工业暗黑", "Theme: Endfield Dark", new Dictionary<string, string>
         {
-            ["BgBrush"] = "#101114",
-            ["HeaderBgBrush"] = "#0A0B0D",
-            ["PanelBrush"] = "#15171C",
-            ["CardBrush"] = "#1B1E24",
-            ["InputBrush"] = "#0D0E11",
-            ["ButtonBgBrush"] = "#22262E",
-            ["HoverBgBrush"] = "#2B303B",
-            ["SelectedBgBrush"] = "#25291C",
-            ["ListItemBgBrush"] = "#1A1D23",
-            ["ListItemSelectedBgBrush"] = "#26291A",
-            ["BorderBrushDark"] = "#2E333E",
-            ["TextBrush"] = "#F1F3F5",
-            ["MutedBrush"] = "#8C93A0",
-            ["AccentBrush"] = "#FFEE00",
-            ["AccentHoverBrush"] = "#FFF44F",
-            ["PrimaryBtnBgBrush"] = "#FFEE00",
-            ["PrimaryBtnTextBrush"] = "#0D0E11",
-            ["DangerBrush"] = "#FF4D4F",
-            ["DangerBgBrush"] = "#2A1416",
-            ["DangerBorderBrush"] = "#5C2226",
-            ["OkBrush"] = "#22C55E"
+            ["BgBrush"] = "#141414",
+            ["HeaderBgBrush"] = "#101010",
+            ["PanelBrush"] = "#1B1B1B",
+            ["CardBrush"] = "#202020",
+            ["InputBrush"] = "#171717",
+            ["ButtonBgBrush"] = "#262626",
+            ["HoverBgBrush"] = "#2E2E2E",
+            ["SelectedBgBrush"] = "#333218",
+            ["ListItemBgBrush"] = "#202020",
+            ["ListItemSelectedBgBrush"] = "#333218",
+            ["BorderBrushDark"] = "#3B3B3B",
+            ["TextBrush"] = "#F2F2F2",
+            ["MutedBrush"] = "#A1A1A1",
+            ["AccentBrush"] = "#FFFA00",
+            ["AccentHoverBrush"] = "#FFF94D",
+            ["PrimaryBtnBgBrush"] = "#FFFA00",
+            ["PrimaryBtnTextBrush"] = "#141414",
+            ["DangerBrush"] = "#FF5F57",
+            ["DangerBgBrush"] = "#2C1618",
+            ["DangerBorderBrush"] = "#5C2326",
+            ["OkBrush"] = "#4ADE80"
         })
     };
 

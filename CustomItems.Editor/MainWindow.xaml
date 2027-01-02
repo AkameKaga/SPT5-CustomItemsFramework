@@ -8,7 +8,8 @@
         WindowStyle="None" ResizeMode="CanResize"
         StateChanged="Window_StateChanged"
         Closing="Window_Closing"
-        Background="{DynamicResource BgBrush}">
+        Background="{DynamicResource BgBrush}"
+        Foreground="{DynamicResource TextBrush}">
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="46" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0"/>
     </shell:WindowChrome.WindowChrome>

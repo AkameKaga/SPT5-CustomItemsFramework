@@ -26,7 +26,6 @@
         <SolidColorBrush x:Key="OkBrush" Color="#3FB950"/>
 
         <Style TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
@@ -225,12 +224,23 @@
             <Setter Property="Foreground" Value="{DynamicResource PrimaryBtnTextBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBtnBgBrush}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
+            <Style.Resources>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{DynamicResource PrimaryBtnTextBrush}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </Style>
+            </Style.Resources>
         </Style>
 
         <Style x:Key="DangerBtn" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Background" Value="{DynamicResource DangerBgBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}"/>
+            <Style.Resources>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                </Style>
+            </Style.Resources>
         </Style>
 
         <Style TargetType="TabControl">
