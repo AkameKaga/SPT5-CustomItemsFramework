@@ -679,6 +679,13 @@
 
                     <Border Style="{StaticResource CardBorder}">
                         <StackPanel>
+                            <TextBlock x:Name="TxtTraderMasterHeader" Text="商人总开关 (Master Switch)" Style="{StaticResource SectionTitle}"/>
+                            <CheckBox x:Name="ChkTraderEnabled" Content="启用内置独立商人 AkameKaga（关闭后游戏中不加载该商人，不影响自定义物品在原版商人或跳蚤市场出售）" Checked="ChkTraderEnabled_Changed" Unchecked="ChkTraderEnabled_Changed"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="CardTraderIns" Style="{StaticResource CardBorder}">
+                        <StackPanel>
                             <TextBlock x:Name="TxtTraderInsHeader" Text="保险服务设置 (Insurance)" Style="{StaticResource SectionTitle}"/>
                             <CheckBox x:Name="ChkTraderIns" Content="开启保险服务" Margin="0,0,0,10"/>
                             <CheckBox x:Name="ChkTraderIns100" Content="开启 100% 回保率（关闭则按 85%）" Margin="0,0,0,10"/>
@@ -686,7 +693,7 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Style="{StaticResource CardBorder}">
+                    <Border x:Name="CardTraderRepair" Style="{StaticResource CardBorder}">
                         <StackPanel>
                             <TextBlock x:Name="TxtTraderRepairHeader" Text="精修与稀有附魔设置 (Repair &amp; Enchantments)" Style="{StaticResource SectionTitle}"/>
                             <CheckBox x:Name="ChkTraderRepair" Content="开启精修服务（全品类武器/护甲/头盔/插板）" Margin="0,0,0,10"/>

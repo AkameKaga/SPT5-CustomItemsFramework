@@ -73,6 +73,13 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
     {
         try
         {
+            var cfg = _repo.LoadTraderConfig();
+            if (!cfg.EnableTrader)
+            {
+                _logger.Info($"[CustomItems] 内置独立商人 {Nickname} 已在 config/trader_config.json 中关闭（EnableTrader=false），已跳过注册。");
+                return Task.CompletedTask;
+            }
+
             var traderId = new MongoId(AkameKagaTraderId);
             if (_tradersTable.ContainsKey(traderId))
                 return Task.CompletedTask;
@@ -84,7 +91,6 @@ public sealed class AkameKagaTraderRegistrar : IOnLoad
                 _imageRouter.AddRoute(AvatarUrlWithoutExt, avatarFullPath);
             }
 
-            var cfg = _repo.LoadTraderConfig();
             double repairQuality = Math.Clamp(cfg.RepairQuality, 0.01, 2.0);
             int repairPriceCoef = Math.Clamp(cfg.RepairPriceCoefficient, 0, 2000);
 

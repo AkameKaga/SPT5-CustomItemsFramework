@@ -6,6 +6,9 @@ namespace CustomItems.Shared.Models;
 /// </summary>
 public sealed class AkameKagaTraderConfig
 {
+    /// <summary>启用内置独立商人 AkameKaga（关闭后服务端跳过注册该商人）</summary>
+    public bool EnableTrader { get; set; } = true;
+
     /// <summary>开启 AkameKaga 保险服务</summary>
     public bool EnableInsurance { get; set; } = true;
 

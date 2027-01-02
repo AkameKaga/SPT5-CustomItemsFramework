@@ -2439,6 +2439,10 @@ public partial class MainWindow : Window
             ? "Configure built-in trader AkameKaga services (saved to config/trader_config.json, restart SPT.Server to apply)."
             : "配置内置独立商人 AkameKaga 的保险、精修与稀有附魔开关（保存至 config/trader_config.json，重启 SPT.Server 生效）。";
         BtnBackToItems.Content = en ? "← Back to Item Editor" : "← 返回物品编辑";
+        TxtTraderMasterHeader.Text = en ? "Master Switch" : "商人总开关 (Master Switch)";
+        ChkTraderEnabled.Content = en
+            ? "Enable Built-in Independent Trader AkameKaga (disabling hides this trader in-game; items sold via vanilla traders or Flea remain unaffected)"
+            : "启用内置独立商人 AkameKaga（关闭后游戏中不加载该商人，不影响自定义物品在原版商人或跳蚤市场出售）";
         TxtTraderInsHeader.Text = en ? "Insurance Settings" : "保险服务设置 (Insurance)";
         ChkTraderIns.Content = en ? "Enable Insurance Service" : "开启保险服务";
         ChkTraderIns100.Content = en ? "100% Insurance Return Chance (off = 85%)" : "开启 100% 回保率（关闭则按 85%）";
@@ -2454,6 +2458,7 @@ public partial class MainWindow : Window
 
     private void BindTraderConfigToView(AkameKagaTraderConfig cfg)
     {
+        ChkTraderEnabled.IsChecked = cfg.EnableTrader;
         ChkTraderIns.IsChecked = cfg.EnableInsurance;
         ChkTraderIns100.IsChecked = cfg.Insurance100Percent;
         ChkTraderInsAllMaps.IsChecked = cfg.EnableAllMapInsurance;
@@ -2461,6 +2466,16 @@ public partial class MainWindow : Window
         ChkTraderEnchant.IsChecked = cfg.EnableRepairEnchantment;
         TxtTraderRepairQuality.Text = cfg.RepairQuality.ToString("0.##", CultureInfo.InvariantCulture);
         TxtTraderRepairPriceCoef.Text = cfg.RepairPriceCoefficient.ToString(CultureInfo.InvariantCulture);
+        UpdateTraderSubCardsEnabled();
+    }
+
+    private void ChkTraderEnabled_Changed(object sender, RoutedEventArgs e) => UpdateTraderSubCardsEnabled();
+
+    private void UpdateTraderSubCardsEnabled()
+    {
+        bool enabled = ChkTraderEnabled.IsChecked == true;
+        if (CardTraderIns != null) { CardTraderIns.IsEnabled = enabled; CardTraderIns.Opacity = enabled ? 1.0 : 0.45; }
+        if (CardTraderRepair != null) { CardTraderRepair.IsEnabled = enabled; CardTraderRepair.Opacity = enabled ? 1.0 : 0.45; }
     }
 
     private void ShowTraderSettingsView(bool show)
@@ -2509,6 +2524,7 @@ public partial class MainWindow : Window
 
         var cfg = new AkameKagaTraderConfig
         {
+            EnableTrader = ChkTraderEnabled.IsChecked == true,
             EnableInsurance = ChkTraderIns.IsChecked == true,
             Insurance100Percent = ChkTraderIns100.IsChecked == true,
             EnableAllMapInsurance = ChkTraderInsAllMaps.IsChecked == true,
