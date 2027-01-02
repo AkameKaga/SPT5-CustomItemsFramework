@@ -167,7 +167,7 @@
                                         <Image Source="{Binding Thumbnail}" Stretch="Uniform" Margin="2"/>
                                     </Border>
                                     <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding DisplayTitle}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding DisplayTitle}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
                                         <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,2,0,0"/>
                                     </StackPanel>
                                 </Grid>
