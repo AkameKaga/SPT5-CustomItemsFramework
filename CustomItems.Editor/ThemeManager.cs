@@ -12,7 +12,7 @@ public sealed record ThemePreset(
     Dictionary<string, string> Colors);
 
 /// <summary>
-/// Live UI theme switcher (Tarkov Dark Gold / Arknights: Endfield Industrial Light / Endfield Talos-II Dark).
+/// Live UI theme switcher (Tarkov Dark Gold / Industrial Volt Dark).
 /// Persists selection into config/editor_settings.json alongside language.
 /// </summary>
 public static class ThemeManager
@@ -43,31 +43,7 @@ public static class ThemeManager
             ["DangerBorderBrush"] = "#5C2326",
             ["OkBrush"] = "#3FB950"
         }),
-        new("endfield_light", "皮肤：终末地·工业白灰", "Theme: Endfield Light", new Dictionary<string, string>
-        {
-            ["BgBrush"] = "#ECEEF2",
-            ["HeaderBgBrush"] = "#E2E5EC",
-            ["PanelBrush"] = "#F5F6F9",
-            ["CardBrush"] = "#FFFFFF",
-            ["InputBrush"] = "#F7F8FA",
-            ["ButtonBgBrush"] = "#E6E9F0",
-            ["HoverBgBrush"] = "#DCE1EB",
-            ["SelectedBgBrush"] = "#FFF6B8",
-            ["ListItemBgBrush"] = "#FFFFFF",
-            ["ListItemSelectedBgBrush"] = "#FFF8CC",
-            ["BorderBrushDark"] = "#CFD5E0",
-            ["TextBrush"] = "#14161A",
-            ["MutedBrush"] = "#5B6472",
-            ["AccentBrush"] = "#C9A500",
-            ["AccentHoverBrush"] = "#E0B900",
-            ["PrimaryBtnBgBrush"] = "#FFEE00",
-            ["PrimaryBtnTextBrush"] = "#111214",
-            ["DangerBrush"] = "#DC2626",
-            ["DangerBgBrush"] = "#FEE2E2",
-            ["DangerBorderBrush"] = "#FCA5A5",
-            ["OkBrush"] = "#15803D"
-        }),
-        new("endfield_dark", "皮肤：终末地·工业暗黑", "Theme: Endfield Dark", new Dictionary<string, string>
+        new("industrial_volt", "皮肤：工业亮黄", "Theme: Industrial Volt", new Dictionary<string, string>
         {
             ["BgBrush"] = "#141414",
             ["HeaderBgBrush"] = "#101010",
@@ -97,6 +73,8 @@ public static class ThemeManager
 
     public static void ApplyTheme(string? key, string? modRoot = null)
     {
+        if (string.Equals(key, "endfield_dark", StringComparison.OrdinalIgnoreCase))
+            key = "industrial_volt";
         var preset = Presets.FirstOrDefault(p => p.Key.Equals(key, StringComparison.OrdinalIgnoreCase)) ?? Presets[0];
         CurrentThemeKey = preset.Key;
 

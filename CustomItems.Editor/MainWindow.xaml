@@ -725,7 +725,7 @@
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <ComboBox x:Name="CmbLanguage" Width="120" Margin="0,0,8,0" SelectionChanged="CmbLanguage_SelectionChanged" ToolTip="语言包目录：CustomItemsFramework/locales/*.json"/>
-                    <ComboBox x:Name="CmbTheme" Width="168" Margin="0,0,12,0" SelectionChanged="CmbTheme_SelectionChanged" ToolTip="切换界面皮肤（塔科夫暗金 / 终末地风格）"/>
+                    <ComboBox x:Name="CmbTheme" Width="150" Margin="0,0,12,0" SelectionChanged="CmbTheme_SelectionChanged" ToolTip="切换界面皮肤"/>
                     <TextBlock x:Name="FooterToast" Text="" Foreground="{DynamicResource MutedBrush}" FontSize="12"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
